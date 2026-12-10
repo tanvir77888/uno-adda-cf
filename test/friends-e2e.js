@@ -162,6 +162,9 @@ async function part1() {
   try {
     await waitFor(() => shown(domA, 'view-home'), 9000, 'A home');
     await waitFor(() => shown(domB, 'view-home'), 9000, 'B home');
+    // Stake spec: friend rooms start only when FULL — this is a
+    // 2-player game, so pick 2 seats before creating.
+    domA.window.document.querySelector('#seats-pick-row .seg-chip[data-seats="2"]').click();
     $(domA, 'btn-create').click();
     const code = await waitFor(() => {
       const t = ($(domA, 'lobby-code').textContent || '').trim();
@@ -259,7 +262,7 @@ async function part2() {
   await host.waitFor(s => s.seats.every(x => x.isYou || x.ready), 6000, 'all ready');
   host.send({ type: 'start_game' });
   const started = await host.waitFor(s => s.room.status === 'playing' && s.game, 6000, '12-seat game started');
-  check('part2: 12-seat game started, 7 cards each', started.seats.every(s => s.cardCount === 7),
+  check('part2: 12-seat game started, 10 cards each (12 for seat 0 on a Draw Two flip)', started.seats.every(s => s.cardCount === 10 || s.cardCount === 12),
     'counts=' + started.seats.map(s => s.cardCount).join(','));
 
   // Rotate turns around the big table.

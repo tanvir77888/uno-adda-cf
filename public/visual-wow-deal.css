@@ -1,0 +1,43 @@
+/* UNO Adda v5.26.10 — visual-wow #1: deal animation.
+ * Owner-approved demo scene 1 (2026-11-28 05:04): when a round starts,
+ * cards fly one by one from the deck to every player's seat (2–12 seats,
+ * seat positions resolved live from the Sunset-board DOM, never hardcoded).
+ * Compositor-only: the flight animates transform + opacity and nothing
+ * else — no filter, no backdrop-filter, no width/height/top/left, no
+ * background-position, no box-shadow animation. Each flying card is a
+ * cloned card-back (class .vw-deal-fly) removed when it lands; the real
+ * hand renders only after the deal finishes (see vwDealAnimate in app.js).
+ *
+ * Geometry note: the clone's size and anchor are STATIC CSS (left: 0,
+ * top: 0, 40x58) — JS never writes left/top/width/height (compositor
+ * rules D4: JS may only write transform/opacity). The flight positions
+ * the clone purely with transform: translate() moves its centre from
+ * the deck centre to the seat centre, scale() sizes it from the 40px
+ * base to the deck/seat card size. One-shot, event-triggered (round
+ * start only) — no `infinite` anywhere in this file.
+ *
+ * F10 degrade kill-switch (mirrors 530cf93, same shared hook:
+ * degrade-guard.js sets html.uno-degraded-N + window.__unoDegradeStage;
+ * window.__unoDegraded is true at any stage > 0). Stage 1 stills the
+ * decorative wow motion, so the deal is killed at stage 1. The flight
+ * itself is WAAPI-driven, so the live kill is the cfDegraded() gate in
+ * vwDealAnimate (same hook — no second mechanism); this rule stills
+ * any CSS animation/transition on the clone as well. Static end-state:
+ * clones are removed from the DOM on landing, so a killed deal can
+ * never leave a card invisible. */
+.vw-deal-fly {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 40px;
+  height: 58px;
+  z-index: 76;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition: transform .45s cubic-bezier(.3, .7, .3, 1);
+}
+.vw-deal-fly .card {
+  width: 100%;
+  height: 100%;
+}
+html.uno-degraded-1 .vw-deal-fly { animation: none !important; transition: none !important; }

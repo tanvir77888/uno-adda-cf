@@ -1,0 +1,58 @@
+/* v5.26.10 visual wow #3 — UNO! burst (owner-approved demo 2026-11-28 05:04).
+ * When a player calls UNO, a gold wave + big "UNO!" bursts from THEIR seat.
+ * Rendered by vwUnoBurst(seatEl) in public/app.js as a one-shot overlay
+ * child of the caller's seat element; self-removes after ~1s.
+ * Compositor-only: transform + opacity in the keyframes, nothing else.
+ * No FX system, no toast, no sound of its own (the existing 'uno' sfx
+ * fires alongside it from the same event; showUnoPop does NOT — it is
+ * suppressed at the uno_called call site in public/app.js, so the word
+ * UNO! appears once, not twice at the same instant). */
+.vw-uno-burst {
+  position: absolute;
+  inset: -8px;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.vw-uno-ring {
+  grid-area: 1 / 1;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 3px solid #ffd76a;
+  opacity: 0;
+  animation: vw-uno-ring 1s ease-out forwards;
+}
+.vw-uno-text {
+  grid-area: 1 / 1;
+  font-size: 30px;
+  font-weight: 900;
+  white-space: nowrap;
+  color: #ffd76a;
+  text-shadow: 0 0 18px rgba(255, 215, 106, .9), 0 2px 0 #7a4d00;
+  opacity: 0;
+  animation: vw-uno-text 1s ease-in-out forwards;
+}
+@keyframes vw-uno-ring {
+  0% { opacity: 0; transform: scale(.8); }
+  30% { opacity: .9; }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+@keyframes vw-uno-text {
+  0% { opacity: 0; transform: scale(.4) rotate(-8deg); }
+  32% { opacity: 1; transform: scale(1.15) rotate(2deg); }
+  55% { transform: scale(1) rotate(0deg); opacity: 1; }
+  100% { opacity: 0; transform: scale(1); }
+}
+
+/* F10 degrade kill-switch (mirrors v5.26.9 commit 530cf93 and the
+ * deal kill-switch in visual-wow-deal.css): stage 1 stills the
+ * decorative wow motion. Same shared mechanism (degrade-guard.js
+ * sets html.uno-degraded-N + window.__unoDegradeStage) — no second
+ * one. vwUnoBurst has no JS cfDegraded() gate, so this rule is the
+ * live kill: with the animations off, ring and text rest at their
+ * base opacity 0, so a killed burst leaves nothing visible, and the
+ * node self-removes after ~1s as usual. */
+html.uno-degraded-1 .vw-uno-ring,
+html.uno-degraded-1 .vw-uno-text { animation: none !important; }

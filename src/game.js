@@ -8,12 +8,50 @@
  * stacking judged by the MOST RECENT draw card (pendingKind): a pending
  * +2 may be stacked with a +2 OR a Wild +4, but a pending +4 may be
  * stacked ONLY with another Wild +4 (a +2 never goes on a +4); the
- * pending total accumulates either way. Wild Draw Four challenge, UNO
- * call + catch penalty, 7 starting cards, optional All Wild mode.
+ * pending total accumulates either way. UNO call + catch penalty,
+ * 7 starting cards, optional All Wild mode. (v5.26.8: the Wild Draw
+ * Four challenge rule is REMOVED — nobody may challenge a +4.)
  * The server drives this for both bot games and online rooms.
+ *
+ * HARD-FINISH rules (owner, 2026-11-24 — no points changes):
+ *  1. No finishing on a power card: playing a POWER_CARD_KINDS card as
+ *     your last card does NOT finish you; you automatically draw 2
+ *     penalty cards and the round continues.
+ *  2. UNO must be called within UNO_CALL_WINDOW_MS: landing on exactly
+ *     1 card without calling UNO opens a call window
+ *     (state.unoDeadlineSeat). The room drives the clock and calls
+ *     applyUnoPenalty when it expires (+2 cards). Playing your last
+ *     card while your window is still open is a blocked finish too —
+ *     one +2 total even if the card was also a power card.
+ *  3. FIRST-PLAY rule (owner, 2026-11-24 22:03): the first card
+ *     played in ANY round must not be a power card; opening with one
+ *     costs the opener 2 penalty cards (a tax, never a block). If
+ *     the opening play is also a blocked finish, rule 1's single +2
+ *     is the only penalty. Applies in every mode, Go Wild included:
+ *     allWild changes only matching — number-kind cards still exist
+ *     and open safely.
+ * UNIFIED BOUNDARY RULE (owner clarification, 2026-11-24 22:08 —
+ * governs rules 1 AND 3, superseding v5.13's "the effect still
+ * resolves" behaviour): a power card played at a boundary (first
+ * play of the round, or a player's last card) lands on the pile and
+ * a Wild's chosen colour stands, but its effect on the next player
+ * does NOT trigger — no pending +2/+4, Skip
+ * skips nobody, Reverse does not flip direction. Play passes to the
+ * next player in the current direction, who plays a normal matching
+ * card. (A pending stack the boundary player was FACING is left
+ * exactly as it was — the card adds nothing to it.)
  */
 
 const COLORS = ['red', 'yellow', 'green', 'blue'];
+// HARD-FINISH rule 1: every non-number card is a "power card" — it can
+// be played as a last card, but it never finishes the round. Keep the
+// set in this ONE constant so it can be tweaked in one place.
+const POWER_CARD_KINDS = ['draw2', 'wild4', 'wild', 'skip', 'reverse'];
+// HARD-FINISH rule 2: how long a player who reached 1 card without
+// calling UNO has to call it before the automatic +2 lands. The room
+// may shrink it via the UNO_CALL_WINDOW_MS env var in tests.
+const UNO_CALL_WINDOW_MS = 5000;
+function isPowerCard(card) { return !!card && POWER_CARD_KINDS.includes(card.kind); }
 let cardSeq = 0;
 
 function buildDeck() {
@@ -22,10 +60,15 @@ function buildDeck() {
   for (const color of COLORS) {
     add(color, 'number', 0);
     for (let v = 1; v <= 9; v++) { add(color, 'number', v); add(color, 'number', v); }
-    for (const kind of ['skip', 'reverse', 'draw2']) { add(color, kind, null); add(color, kind, null); }
+    // RECIPE (owner, 2026-11-24): ONE extra set of action cards per
+    // colour — +2 / Skip / Reverse now come 3 per colour, not 2
+    // (+12 action cards per deck). Numbers unchanged.
+    for (const kind of ['skip', 'reverse', 'draw2']) { add(color, kind, null); add(color, kind, null); add(color, kind, null); }
   }
-  for (let i = 0; i < 4; i++) { add('wild', 'wild', null); add('wild', 'wild4', null); }
-  return deck; // 108 cards
+  // RECIPE: plain Wilds 4 -> 2 per deck; Wild +4 stays 4.
+  for (let i = 0; i < 2; i++) { add('wild', 'wild', null); }
+  for (let i = 0; i < 4; i++) { add('wild', 'wild4', null); }
+  return deck; // 118 cards
 }
 
 function shuffle(arr) {
@@ -45,14 +88,25 @@ function handValue(cards) {
 }
 
 /**
- * Create a round. seatIds: 2-4 ids in seat order.
- * rules: { stacking, challenge, allWild }
+ * Create a round. seatIds: 2-12 ids in seat order.
+ * rules: { stacking, allWild, decks } — v5.26.8: the +4 challenge
+ * rule is removed; a legacy rules.challenge key is ignored.
+ * Build 4: rules.decks === 2 builds the shoe from TWO decks (216
+ * cards) for big tables; anything else is the classic single deck.
+ * Card ids stay unique across both decks (module-level sequence).
  */
 function createRound(seatIds, rules) {
-  const deck = shuffle(buildDeck());
+  // RECIPE (owner, 2026-11-24): tables starting with 6+ players play
+  // with TWO decks shuffled together; under 6, one deck. (Build 4's
+  // rules.decks === 2 can still force the double shoe explicitly.)
+  const twoDecks = (rules && rules.decks === 2) || seatIds.length >= 6;
+  const deck = twoDecks
+    ? shuffle(buildDeck().concat(buildDeck()))
+    : shuffle(buildDeck());
   const hands = {};
   for (const id of seatIds) hands[id] = [];
-  for (let n = 0; n < 7; n++) for (const id of seatIds) hands[id].push(deck.pop());
+  // RECIPE: starting hand is 10 cards in every mode (was 7).
+  for (let n = 0; n < 10; n++) for (const id of seatIds) hands[id].push(deck.pop());
 
   const state = {
     seats: seatIds.slice(),
@@ -65,11 +119,31 @@ function createRound(seatIds, rules) {
     turnIdx: 0,
     pendingDraw: 0,
     pendingKind: null,      // 'draw2' | 'wild4'
-    lastWild4: null,        // { seatId, bluff } for the challenge rule
+    lastWild4: null,        // { seatId, bluff } — DORMANT (v5.26.8): the +4 challenge rule is removed; no outcome reads this
     drewCardId: null,       // card drawn this turn; may be played or passed
     unoSuspect: null,       // seatId at 1 card who did not call UNO
+    unoDeadlineSeat: null,  // HARD-FINISH: seatId whose 5s UNO-call window is open
     phase: 'playing',       // 'playing' | 'firstColor' | 'finished'
     winnerSeatId: null,
+    // Two-winners rule (owner, 2026-11-23): rounds that START with 5+
+    // seats (rules.twoWinners, latched by the room at round start) do
+    // not end at the first empty hand. finishOrder records seat ids in
+    // finishing order: [0] is rank 1 (== winnerSeatId at round end),
+    // [1] is rank 2. Finished seats are skipped by turn rotation.
+    finishOrder: [],
+    twoWinners: !!(rules && rules.twoWinners),
+    // FIRST-PLAY rule (owner, 2026-11-24 22:03): the first card
+    // PLAYED in a round must not be a power card — opening with one
+    // lands it on the pile with its next-player effect suppressed
+    // (UNIFIED BOUNDARY RULE) and the opener draws 2 penalty cards.
+    // Flips true on the first successful play of the round.
+    firstPlayDone: false,
+    // RECIPE master-bot memory: what each seat has played (by colour)
+    // and which colours each seat failed to answer (drew / passed
+    // against them). Plain serializable data — the room persists the
+    // whole state. The discard pile itself is the shared memory of
+    // every card already seen.
+    memory: { played: {}, starved: {} },
     events: [],
   };
 
@@ -140,6 +214,7 @@ function canPlayOn(state, card) {
 
 function legalPlays(state, seatId) {
   if (state.phase !== 'playing' || currentSeatId(state) !== seatId) return [];
+  if (state.finishOrder.includes(seatId)) return []; // finished seats sit out
   const hand = state.hands[seatId];
   if (state.drewCardId) {
     const drawn = hand.find(c => c.id === state.drewCardId);
@@ -156,9 +231,18 @@ function legalPlays(state, seatId) {
   return hand.filter(c => canPlayOn(state, c));
 }
 
+// Steps are counted over ACTIVE seats only: a seat in finishOrder
+// (two-winners rounds) is out of the rotation. With nobody finished
+// this is exactly the classic rotation.
 function advance(state, steps) {
   const n = state.seats.length;
-  state.turnIdx = ((state.turnIdx + state.direction * steps) % n + n) % n;
+  let idx = state.turnIdx;
+  let remaining = steps;
+  while (remaining > 0) {
+    idx = ((idx + state.direction) % n + n) % n;
+    if (!state.finishOrder.includes(state.seats[idx])) remaining--;
+  }
+  state.turnIdx = idx;
   state.drewCardId = null;
 }
 
@@ -170,11 +254,25 @@ function closeUnoWindow(state, actorSeatId) {
 
 function finishRound(state, winnerSeatId, events) {
   state.phase = 'finished';
+  state.unoDeadlineSeat = null; // HARD-FINISH: all UNO timers cancel at round end
   state.winnerSeatId = winnerSeatId;
+  if (!state.finishOrder.length) state.finishOrder = [winnerSeatId];
   const breakdown = {};
   for (const id of state.seats) breakdown[id] = handValue(state.hands[id]);
-  events.push({ type: 'round_end', winnerSeatId, breakdown });
+  events.push({ type: 'round_end', winnerSeatId, breakdown, finishOrder: state.finishOrder.slice() });
   return { ok: true, events };
+}
+
+// The classic last-card +2/+4: the next player still draws before
+// scoring. In two-winners rounds the victim is the next ACTIVE seat,
+// and a player who already finished never draws again.
+function applyFinalDraw(state, card, events) {
+  if (card.kind !== 'draw2' && card.kind !== 'wild4') return;
+  const victim = peekSeat(state, 1);
+  if (state.finishOrder.includes(victim)) return;
+  const n = card.kind === 'draw2' ? 2 : 4;
+  drawCards(state, victim, n);
+  events.push({ type: 'final_draw', seatId: victim, count: n });
 }
 
 function applyFirstColor(state, seatId, color) {
@@ -213,7 +311,7 @@ function applyPlay(state, seatId, cardId, opts = {}) {
     if (!state.rules.stacking || !stackable)
       return err(state.pendingKind === 'draw2'
         ? 'You must stack a +2 or +4 or take the cards'
-        : 'You must stack a +4, challenge, or take the cards');
+        : 'You must stack a +4 or take the cards');
   } else if (!canPlayOn(state, card)) {
     return err('That card does not match the color, number or symbol');
   }
@@ -223,27 +321,97 @@ function applyPlay(state, seatId, cardId, opts = {}) {
   state.discard.push(card);
   state.drewCardId = null;
   events.push({ type: 'played', seatId, card });
+  // FIRST-PLAY rule: if this is the round's opening play, remember
+  // whether it was a power card — the +2 tax lands at the bottom of
+  // this function, beside the finish block.
+  const firstPlayPower = !state.firstPlayDone && isPowerCard(card);
+  state.firstPlayDone = true;
+  // UNIFIED BOUNDARY RULE (owner, 2026-11-24 22:08): a power card at
+  // either boundary — the round's opening play, or this player's
+  // last card — has its next-player effect suppressed in the switch
+  // below: it lands on the pile (a Wild's colour stands) and play
+  // passes on, nothing more.
+  const boundaryPower = firstPlayPower || (hand.length === 0 && isPowerCard(card));
+  // RECIPE memory: this seat demonstrably held (and used) this colour;
+  // it is no longer a colour they are starved of.
+  if (state.memory && card.color !== 'wild') {
+    const p = state.memory.played[seatId] || (state.memory.played[seatId] = {});
+    p[card.color] = (p[card.color] || 0) + 1;
+    const st = state.memory.starved[seatId];
+    if (Array.isArray(st)) {
+      const at = st.indexOf(card.color);
+      if (at >= 0) st.splice(at, 1);
+    }
+  }
 
   // UNO declaration check (before effects, while hand size is final).
   if (hand.length === 1) {
-    if (opts.callUno) { state.unoSuspect = null; events.push({ type: 'uno_called', seatId }); }
-    else { state.unoSuspect = seatId; events.push({ type: 'uno_suspect', seatId }); }
+    if (opts.callUno) {
+      state.unoSuspect = null;
+      if (state.unoDeadlineSeat === seatId) state.unoDeadlineSeat = null;
+      events.push({ type: 'uno_called', seatId });
+    } else {
+      state.unoSuspect = seatId;
+      state.unoDeadlineSeat = seatId; // HARD-FINISH rule 2: the 5s window opens
+      events.push({ type: 'uno_suspect', seatId });
+    }
   } else if (hand.length > 1) {
     state.unoSuspect = null;
+  } else if (hand.length === 0 && opts.callUno && state.unoDeadlineSeat === seatId) {
+    // Declaring UNO on the finishing play itself still counts as called.
+    state.unoDeadlineSeat = null;
   }
 
-  // Round won? A final +2/+4 still makes the next player draw before scoring.
+  // Round won? HARD-FINISH blocks the finish on a power card or with
+  // the UNO window still open: a power card's next-player effect is
+  // suppressed by the boundary rule in the switch below, and the
+  // player draws 2 penalty cards (one +2 total, never stacked) while
+  // the round continues.
+  let finishBlock = null;
   if (hand.length === 0) {
-    if (card.kind === 'draw2' || card.kind === 'wild4') {
-      const victim = state.seats[(state.turnIdx + state.direction + state.seats.length) % state.seats.length];
-      const n = card.kind === 'draw2' ? 2 : 4;
-      drawCards(state, victim, n);
-      events.push({ type: 'final_draw', seatId: victim, count: n });
+    const powerFinish = isPowerCard(card);
+    const unoBlocked = state.unoDeadlineSeat === seatId;
+    if (powerFinish || unoBlocked) {
+      finishBlock = { power: powerFinish, unoUncalled: unoBlocked };
+    } else if (state.twoWinners && !state.finishOrder.includes(seatId)) {
+      // Two-winners round (started with 5+ seats): an empty hand
+      // earns a rank, not the round — play continues until a SECOND
+      // player finishes.
+      state.finishOrder.push(seatId);
+      if (state.unoSuspect === seatId) state.unoSuspect = null;
+      events.push({ type: 'player_finished', seatId, rank: state.finishOrder.length });
+      if (state.finishOrder.length >= 2) {
+        applyFinalDraw(state, card, events);
+        return finishRound(state, state.finishOrder[0], events);
+      }
+      const active = state.seats.filter((id) => !state.finishOrder.includes(id));
+      if (active.length <= 1) {
+        // Only one non-finished player remains: they take rank 2
+        // by default and the round ends.
+        if (active.length === 1) {
+          state.finishOrder.push(active[0]);
+          events.push({ type: 'player_finished', seatId: active[0], rank: 2 });
+        }
+        return finishRound(state, state.finishOrder[0], events);
+      }
+      // First finisher: only a NUMBER card can earn a rank (power
+      // finishes are blocked above), so the switch below simply
+      // advances past the finished seat.
+    } else {
+      applyFinalDraw(state, card, events);
+      return finishRound(state, seatId, events);
     }
-    return finishRound(state, seatId, events);
   }
 
-  switch (card.kind) {
+  if (boundaryPower) {
+    // Boundary play: no pending stack, no skip, no reverse — only
+    // the Wild colour choice takes effect.
+    if (card.kind === 'wild' || card.kind === 'wild4') {
+      state.currentColor = opts.chosenColor;
+      events.push({ type: 'color_chosen', color: state.currentColor, seatId });
+    }
+    advance(state, 1);
+  } else switch (card.kind) {
     case 'skip':
       events.push({ type: 'skipped', seatId: peekSeat(state, 1) });
       advance(state, 2);
@@ -267,7 +435,9 @@ function applyPlay(state, seatId, cardId, opts = {}) {
     case 'wild4': {
       // Bluff = player held another card of the color in effect (besides the +4).
       const bluff = hand.some(c => c.color === colorBefore);
-      state.lastWild4 = { seatId, bluff };
+      // prevColor is dormant metadata (v5.26.8: the +4 challenge rule
+      // is removed, so nothing reads it); it changes no rule.
+      state.lastWild4 = { seatId, bluff, prevColor: colorBefore };
       state.pendingDraw = stackingPlay ? state.pendingDraw + 4 : 4;
       state.pendingKind = 'wild4';
       state.currentColor = opts.chosenColor;
@@ -283,13 +453,40 @@ function applyPlay(state, seatId, cardId, opts = {}) {
   if (card.kind !== 'wild' && card.kind !== 'wild4' && card.color !== 'wild') {
     state.currentColor = card.color;
   }
+  if (finishBlock) {
+    // UNIFIED BOUNDARY RULE: a power card's next-player effect was
+    // suppressed above (no pending, no skip, no reverse — only a Wild's colour stands); a number card has no
+    // such effect to suppress. Now the blocked finisher draws
+    // exactly 2 penalty cards; drawCards reshuffles across the
+    // deck-exhaustion boundary as usual.
+    if (state.unoSuspect === seatId) state.unoSuspect = null;
+    if (state.unoDeadlineSeat === seatId) state.unoDeadlineSeat = null;
+    drawCards(state, seatId, 2);
+    events.push({ type: 'finish_blocked', seatId, power: finishBlock.power, unoUncalled: finishBlock.unoUncalled, count: 2 });
+  }
+  if (firstPlayPower && !finishBlock && !state.finishOrder.includes(seatId)) {
+    // FIRST-PLAY tax: the opener's power card landed with its
+    // next-player effect suppressed by the boundary rule above. A
+    // blocked finish already paid the single +2 above, and a
+    // recorded finisher keeps an empty hand — neither is taxed twice.
+    if (state.unoSuspect === seatId) state.unoSuspect = null;
+    if (state.unoDeadlineSeat === seatId) state.unoDeadlineSeat = null;
+    drawCards(state, seatId, 2);
+    events.push({ type: 'first_play_penalty', seatId, count: 2 });
+  }
   closeUnoWindow(state, seatId);
   return { ok: true, events };
 }
 
 function peekSeat(state, steps) {
   const n = state.seats.length;
-  return state.seats[((state.turnIdx + state.direction * steps) % n + n) % n];
+  let idx = state.turnIdx;
+  let remaining = steps;
+  while (remaining > 0) {
+    idx = ((idx + state.direction) % n + n) % n;
+    if (!state.finishOrder.includes(state.seats[idx])) remaining--;
+  }
+  return state.seats[idx];
 }
 
 function applyDraw(state, seatId) {
@@ -310,6 +507,14 @@ function applyDraw(state, seatId) {
     return { ok: true, events };
   }
 
+  // RECIPE memory: drawing against the current colour marks it as a
+  // colour this seat could not (or would not) answer — the starvation
+  // signal the master bot aims Wilds at. Pending takes don't count:
+  // taking a stack says nothing about the colour.
+  if (state.memory && state.currentColor) {
+    const arr = state.memory.starved[seatId] || (state.memory.starved[seatId] = []);
+    if (!arr.includes(state.currentColor)) arr.push(state.currentColor);
+  }
   const drawn = drawCards(state, seatId, 1);
   events.push({ type: 'drew', seatId, count: 1 });
   const card = drawn[0];
@@ -327,6 +532,10 @@ function applyPass(state, seatId) {
   if (state.phase !== 'playing') return err('The round is not running');
   if (currentSeatId(state) !== seatId) return err('Not your turn');
   if (!state.drewCardId) return err('You can only pass right after drawing');
+  if (state.memory && state.currentColor) {
+    const arr = state.memory.starved[seatId] || (state.memory.starved[seatId] = []);
+    if (!arr.includes(state.currentColor)) arr.push(state.currentColor);
+  }
   state.drewCardId = null;
   closeUnoWindow(state, seatId);
   advance(state, 1);
@@ -334,45 +543,46 @@ function applyPass(state, seatId) {
 }
 
 function applyChallenge(state, seatId) {
-  if (state.phase !== 'playing') return err('The round is not running');
-  if (currentSeatId(state) !== seatId) return err('Not your turn');
-  if (!state.rules.challenge) return err('Challenge is off in this room');
-  if (state.pendingKind !== 'wild4' || !state.lastWild4)
-    return err('There is no Wild Draw Four to challenge');
-  const events = [];
-  const accused = state.lastWild4.seatId;
-  const bluff = state.lastWild4.bluff;
-  const total = state.pendingDraw;
-  state.pendingDraw = 0;
-  state.pendingKind = null;
-  state.lastWild4 = null;
-  if (state.unoSuspect === seatId || state.unoSuspect === accused) state.unoSuspect = null;
-
-  if (bluff) {
-    // The bluffer eats the whole pile they built on: the accumulated
-    // pending total up to and including their +4 (challenge is only
-    // possible while that +4 is the latest pending card, so `total` is
-    // exactly that). E.g. +2 stacked with a bluffed +4 -> accused draws 6.
-    drawCards(state, accused, total);
-    events.push({ type: 'challenge_won', seatId, accused, count: total });
-    // challenger keeps the turn and plays normally
-  } else {
-    drawCards(state, seatId, total + 2);
-    events.push({ type: 'challenge_lost', seatId, accused, count: total + 2 });
-    closeUnoWindow(state, seatId);
-    advance(state, 1);
-  }
-  return { ok: true, events };
+  // v5.26.8 (owner order, 2026-11-27): the in-game +4 Wild Draw Four
+  // challenge rule is REMOVED entirely — it caused disputes, and
+  // nobody may challenge anymore. This stays exported as a hard
+  // rejection so any stale client, bot path or replay that still
+  // sends a challenge gets an error, never an outcome: no
+  // challenge_won / challenge_lost event can ever fire again.
+  // (The SOCIAL 1v1 / revenge / honour / board challenge invites
+  // are a different feature and are untouched by this removal.)
+  return err('Challenge is removed');
 }
 
 function applyCallUno(state, seatId) {
   if (state.unoSuspect === seatId) {
     state.unoSuspect = null;
+    if (state.unoDeadlineSeat === seatId) state.unoDeadlineSeat = null;
     return { ok: true, events: [{ type: 'uno_called', seatId }] };
   }
-  if (state.hands[seatId] && state.hands[seatId].length === 1)
+  if (state.hands[seatId] && state.hands[seatId].length === 1) {
+    if (state.unoDeadlineSeat === seatId) state.unoDeadlineSeat = null;
     return { ok: true, events: [{ type: 'uno_called', seatId }] };
+  }
   return err('Nothing to call UNO on right now');
+}
+
+// HARD-FINISH rule 2: the room calls this when a player's UNO-call
+// window expires. The deadline only bites while the player still sits
+// on exactly 1 card and has not finished; otherwise the window is
+// moot and simply closes (the catch rule may already have dealt the
+// same +2 — whoever fires first wins, the second is a no-op).
+function applyUnoPenalty(state, seatId) {
+  if (state.phase !== 'playing') return err('The round is not running');
+  if (state.unoDeadlineSeat !== seatId) return err('No UNO window is open for that player');
+  state.unoDeadlineSeat = null;
+  const hand = state.hands[seatId];
+  if (!hand || hand.length !== 1 || state.finishOrder.includes(seatId)) {
+    return { ok: true, events: [] };
+  }
+  if (state.unoSuspect === seatId) state.unoSuspect = null;
+  drawCards(state, seatId, 2);
+  return { ok: true, events: [{ type: 'uno_penalty', seatId, count: 2 }] };
 }
 
 function applyCatchUno(state, catcherId, targetId) {
@@ -381,6 +591,7 @@ function applyCatchUno(state, catcherId, targetId) {
   if (catcherId === targetId) return err('You cannot catch yourself');
   drawCards(state, targetId, 2);
   state.unoSuspect = null;
+  if (state.unoDeadlineSeat === targetId) state.unoDeadlineSeat = null;
   return { ok: true, events: [{ type: 'uno_caught', seatId: targetId, catcherId }] };
 }
 
@@ -411,5 +622,6 @@ function err(message) { return { ok: false, error: message }; }
 export {
   COLORS, buildDeck, handValue, createRound, topCard, currentSeatId,
   legalPlays, canPlayOn, applyFirstColor, applyPlay, applyDraw, applyPass,
-  applyChallenge, applyCallUno, applyCatchUno, applyTimeout, mostCommonColor,
+  applyChallenge, applyCallUno, applyCatchUno, applyUnoPenalty, applyTimeout, mostCommonColor,
+  POWER_CARD_KINDS, UNO_CALL_WINDOW_MS, isPowerCard,
 };

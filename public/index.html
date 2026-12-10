@@ -4,7 +4,22 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>UNO Adda — free card game with friends &amp; bots</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b3d2e">
+<meta name="uno-build" content="sheru-house-1">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="UNO Adda">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="level-frames.css">
+<link rel="stylesheet" href="fx.css">
+<link rel="stylesheet" href="visual-wow-deal.css">
+<link rel="stylesheet" href="visual-wow-flip.css">
+<link rel="stylesheet" href="visual-wow-uno.css">
+<link rel="stylesheet" href="visual-wow-fan.css">
+<link rel="stylesheet" href="sheru.css">
 <link rel="preload" as="image" href="art/sky-bg.webp">
 </head>
 <body data-view="home">
@@ -13,8 +28,15 @@
      plain dark backdrop in game — the table art lives in the scene) -->
 <div class="bg-decor" aria-hidden="true"></div>
 
-<button id="btn-sound" class="btn-sound" title="Sound on/off" aria-label="Toggle sound">🔊</button>
-<button id="btn-music" class="btn-sound btn-music" title="Music on/off" aria-label="Toggle music">🎵</button>
+<!-- splash (Design picks 5.4: 3D Flip — the logo card flips over ONCE
+     on load, then the splash fades away; nothing loops) -->
+<div id="splash" aria-hidden="true">
+  <div class="splash-card">
+    <div class="splash-face splash-front"><span class="splash-word">UNO<br>ADDA</span></div>
+    <div class="splash-face splash-back"><img class="splash-logo" src="icons/logo_192.png" alt="" width="96" height="96"></div>
+  </div>
+  <p class="splash-tag">The classic card game — free, with friends or bots.</p>
+</div>
 
 <!-- ======================= AUTH ======================= -->
 <section id="view-auth" class="view hidden">
@@ -46,6 +68,19 @@
         <input id="auth-login-pass" type="password" placeholder="Your password" autocomplete="current-password">
       </label>
       <button id="btn-login" class="btn primary big">Log in &amp; Play</button>
+      <div id="recovery-box">
+        <button id="btn-recovery-open" class="btn small ghost" type="button">অ্যাকাউন্ট ফিরে পেতে চাই</button>
+        <div id="recovery-form" class="hidden">
+          <label class="field"><span class="field-label">আপনার মোবাইল নম্বর</span>
+            <input id="recovery-phone" type="tel" inputmode="numeric" maxlength="11" placeholder="01712345678" autocomplete="tel">
+          </label>
+          <label class="field"><span class="field-label">কিছু মনে থাকলে লিখুন (ঐচ্ছিক)</span>
+            <input id="recovery-note" type="text" maxlength="300" placeholder="যেমন: পাসওয়ার্ড ভুলে গেছি">
+          </label>
+          <button id="btn-recovery-send" class="btn primary" type="button">অনুরোধ পাঠান</button>
+        </div>
+        <p id="recovery-done" class="hidden">✅ অনুরোধ পাঠানো হয়েছে। অ্যাডমিন যাচাই করে আপনার পাসওয়ার্ড রিসেট করে দিলে আবার লগইন করতে পারবেন।</p>
+      </div>
     </div>
 
     <div id="auth-panel-signup" class="hidden">
@@ -61,7 +96,37 @@
       <label class="field"><span class="field-label">Confirm password</span>
         <input id="auth-pass2" type="password" placeholder="Same password again" autocomplete="new-password">
       </label>
+      <label class="field"><span class="field-label">Referral code <span class="muted">(বন্ধুর Player ID — থাকলে)</span></span>
+        <input id="auth-ref" type="text" inputmode="numeric" maxlength="8" placeholder="e.g. 1007 — optional" autocomplete="off">
+      </label>
       <button id="btn-signup" class="btn primary big">Create account &amp; Play</button>
+    </div>
+
+    <div class="auth-alt">
+      <button id="btn-guest" class="btn big">👤 অতিথি হিসেবে খেলুন · Play as Guest</button>
+      <div class="join-row big">
+        <button id="btn-otp-login-open" class="btn">🔐 OTP দিয়ে লগইন</button>
+        <button id="btn-qr-login-open" class="btn">📷 QR / কোড দিয়ে লগইন</button>
+      </div>
+      <div id="google-login-box" class="hidden"></div>
+    </div>
+
+    <div id="auth-otp-panel" class="hidden">
+      <label class="field"><span class="field-label">Mobile number</span>
+        <input id="auth-otp-phone" type="tel" inputmode="numeric" maxlength="11" placeholder="01712345678" autocomplete="tel">
+      </label>
+      <button id="btn-otp-send" class="btn big">কোড পাঠান</button>
+      <label class="field"><span class="field-label">৬-সংখ্যার কোড (আপনার অন্য ডিভাইসের ইনবক্সে যাবে)</span>
+        <input id="auth-otp-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code">
+      </label>
+      <button id="btn-otp-login" class="btn primary big">OTP দিয়ে লগইন</button>
+    </div>
+
+    <div id="auth-qr-panel" class="hidden">
+      <label class="field"><span class="field-label">QR পেয়ারিং কোড (অন্য ডিভাইসের প্রোফাইল থেকে)</span>
+        <input id="auth-qr-token" type="text" maxlength="40" placeholder="পেয়ারিং কোডটি লিখুন" autocomplete="off">
+      </label>
+      <button id="btn-qr-redeem" class="btn primary big">এই ডিভাইসে লগইন</button>
     </div>
 
     <p id="auth-error" class="error"></p>
@@ -70,16 +135,49 @@
 </section>
 
 <!-- ======================= HOME ======================= -->
+<!-- v5.26 SKY-GLASS: header + profile chip + mode cards + division
+     banner + rewards strip + bottom nav. v5.26.1 home-scroll-1: hero
+     removed (owner), home scrolls, 🏆 icon joins the header actions. -->
 <section id="view-home" class="view">
-  <div class="brand">
-    <div class="brand-cards" aria-hidden="true">
-      <span class="mini-card red">7</span><span class="mini-card blue">2</span><span class="mini-card green">5</span><span class="mini-card yellow">9</span>
+  <header class="home-header">
+    <div class="home-brand">
+      <img class="home-logo" src="icons/logo_192.png" alt="UNO Adda" width="44" height="44">
+      <span class="home-title"><span class="logo-uno">UNO</span> <span class="logo-adda">Adda</span></span>
     </div>
-    <h1 class="logo"><span class="logo-uno">UNO</span> <span class="logo-adda">Adda</span></h1>
-    <p class="tagline">The classic card game — free, with friends or bots.</p>
-  </div>
+    <div class="home-actions">
+      <button id="btn-bell-general" class="bell-btn top-bell" title="নোটিফিকেশন">🔔<span id="bell-badge-general" class="bell-badge hidden">0</span></button>
+      <button id="btn-bell-friends" class="bell-btn top-bell" title="ফ্রেন্ড রিকোয়েস্ট">👥<span id="bell-badge-friends" class="bell-badge hidden">0</span></button>
+      <button id="btn-board-icon" class="bell-btn top-bell" title="লিডারবোর্ড">🏆</button>
+      <span class="more-wrap">
+        <button id="btn-more" class="btn more-btn bell-btn" title="More" aria-haspopup="true">⋯<span id="more-badge" class="bell-badge hidden">0</span></button>
+        <span id="more-menu" class="more-menu hidden">
+          <button id="btn-menu-about" class="more-item">ℹ️ আমাদের সম্পর্কে · About Us</button>
+          <button id="btn-menu-gift" class="more-item">🎁 Daily Gift</button>
+          <button id="btn-menu-rules" class="more-item">📖 How to Play</button>
+          <button id="btn-menu-update" class="more-item">🔄 আপডেট দেখুন</button>
+          <span class="more-sep">🎮 প্রতিযোগিতা</span>
+          <button id="btn-tourney" class="more-item">🏆 টুর্নামেন্ট</button>
+          <button id="btn-ranked" class="more-item">🎯 র‍্যাংকড</button>
+          <span class="more-sep">🎁 পুরস্কার</span>
+          <button id="btn-missions" class="more-item">🎯 মিশন<span id="missions-badge" class="bell-badge hidden">0</span></button>
+          <button id="btn-spin" class="more-item">🎡 স্পিন<span id="spin-dot" class="reward-dot hidden"></span></button>
+          <button id="btn-lucky" class="more-item">🎟️ লাকি ড্র</button>
+          <button id="btn-box" class="more-item box-btn hidden">🎁 মিস্ট্রি বক্স</button>
+          <span class="more-sep">👥 সোশ্যাল</span>
+          <button id="btn-challenges" class="more-item">⚔️ চ্যালেঞ্জ ও লিগ</button>
+          <button id="btn-help" class="more-item">❓ হেল্প ও গাইড</button>
+          <button id="btn-clan" class="more-item">🏰 ক্ল্যান</button>
+          <button id="btn-gchat" class="more-item">💬 গ্লোবাল চ্যাট</button>
+          <button id="btn-dm" class="more-item">✉️ মেসেজ<span id="dm-badge" class="bell-badge hidden">0</span></button>
+          <button id="btn-bell" class="more-item">🔔 নোটিফিকেশন<span id="bell-badge" class="bell-badge hidden">0</span></button>
+        </span>
+      </span>
+    </div>
+  </header>
 
   <div id="announce-banner" class="announce-banner hidden"></div>
+  <div id="lobby-events" class="lobby-events hidden"></div>
+  <div id="limited-banner" class="limited-banner hidden"></div>
   <div id="notif-banner" class="notif-banner hidden" role="button" title="Open notifications">
     <span class="notif-banner-ic">📢</span>
     <span class="notif-banner-text"><b id="notif-banner-title"></b><span id="notif-banner-body"></span></span>
@@ -87,33 +185,47 @@
 
   <button id="profile-chip" class="name-chip" title="Open your profile">
     <span id="name-avatar" class="name-avatar av av0"></span>
-    <span class="chip-text"><b id="profile-chip-name">Player</b><span id="profile-chip-id" class="muted">ID: —</span></span>
-    <span class="chip-edit">Profile ›</span>
+    <span class="chip-text"><b id="profile-chip-name">Player</b><span class="chip-sub"><span id="profile-chip-level" class="level-badge">LV 1</span> • <span id="profile-chip-id" class="muted">ID: —</span><span id="profile-chip-sheru" class="sheru-chip"></span></span></span>
+    <span class="coin-chip" title="Your coins — free play money, just for fun"><img class="coin-ic" src="art/coin_64.webp" alt=""><span class="coin-balance">500</span></span>
+    <span class="chip-edit">›</span>
   </button>
 
-  <div class="wallet-row">
-    <span class="coin-chip" title="Your coins — free play money, just for fun"><img class="coin-ic" src="art/coin.webp" alt=""><span class="coin-balance">500</span></span>
-    <button id="btn-gift" class="btn gift">🎁 Daily Gift +200</button>
-    <button id="btn-board" class="btn">🏆 Leaderboard</button>
-    <button id="btn-bell" class="btn bell-btn" title="Notifications">🔔<span id="bell-badge" class="bell-badge hidden">0</span></button>
-    <span class="more-wrap">
-      <button id="btn-more" class="btn more-btn" title="More" aria-haspopup="true">⋯</button>
-      <span id="more-menu" class="more-menu hidden">
-        <button id="btn-menu-about" class="more-item">ℹ️ আমাদের সম্পর্কে · About Us</button>
-        <button id="btn-menu-gift" class="more-item">🎁 Daily Gift</button>
-        <button id="btn-menu-rules" class="more-item">📖 How to Play</button>
-      </span>
-    </span>
+  <h3 class="home-sec">খেলার মোড বেছে নিন</h3>
+  <div class="tiles">
+    <button class="tile tile-quick active" data-tile="quick"><span class="tile-head"><span class="tile-emoji">⚡</span><span class="tile-name">Quick Match</span></span><span class="tile-bn">কুইক ম্যাচ</span><span class="tile-sub">লাইভ • এক রাউন্ড</span><span class="tile-stat">জয়ী পুরো পট • ৫+ জনে ৬০/৪০</span><span class="tile-play">খেলুন ▶</span></button>
+    <button class="tile tile-bots" data-tile="bots"><span class="tile-head"><span class="tile-emoji">🤖</span><span class="tile-name">Classic</span></span><span class="tile-bn">ক্লাসিক</span><span class="tile-sub">বটের সাথে প্র্যাকটিস</span><span class="tile-stat">প্রথমে ৫০০ পয়েন্ট</span><span class="tile-play">খেলুন ▶</span></button>
+    <button class="tile tile-wild" data-tile="wild"><span class="tile-head"><span class="tile-emoji">🌈</span><span class="tile-name">Go Wild</span></span><span class="tile-bn">গো ওয়াইল্ড</span><span class="tile-sub">সব কার্ড ওয়াইল্ড</span><span class="tile-stat">লাইভ • প্রথমে ৫০০</span><span class="tile-play">খেলুন ▶</span></button>
+    <button class="tile tile-friends" data-tile="friends"><span class="tile-head"><span class="tile-emoji">👥</span><span class="tile-name">Friends</span></span><span class="tile-bn">বন্ধুরা</span><span class="tile-sub">প্রাইভেট রুম • ভয়েস চ্যাট</span><span class="tile-stat">রুম কোড দিয়ে যোগ দিন</span><span class="tile-play">খেলুন ▶</span></button>
+    <button class="tile tile-division" data-tile="division"><span class="tile-emoji">🏆</span><span class="tile-div-text"><span class="tile-name">ডিভিশন</span><span class="tile-sub">1v1 লাইভ • Division 9 → 1 • ১৫ দিনের সিজন</span></span><span class="tile-go">›</span></button>
   </div>
 
-  <div class="tiles">
-    <button class="tile tile-bots" data-tile="bots"><span class="tile-emoji">🤖</span><span class="tile-name">Play vs Bots</span><span class="tile-sub">You vs bots · first to 500</span></button>
-    <button class="tile tile-quick active" data-tile="quick"><span class="tile-emoji">⚡</span><span class="tile-name">Quick Match</span><span class="tile-sub">Live player · one round · win the pot</span></button>
-    <button class="tile tile-wild" data-tile="wild"><span class="tile-emoji">🌈</span><span class="tile-name">Go Wild</span><span class="tile-sub">Live player · every card is wild!</span></button>
-    <button class="tile tile-friends" data-tile="friends"><span class="tile-emoji">👥</span><span class="tile-name">Friends</span><span class="tile-sub">Rooms · voice chat</span></button>
+  <h3 class="home-sec">পুরস্কার ও ইভেন্ট</h3>
+  <div class="rewards-strip">
+    <button class="reward-chip" id="rw-gift"><span class="rw-ic">🎁</span><b>ডেইলি গিফট</b><span id="rw-gift-sub">দাবি করুন</span></button>
+    <button class="reward-chip" id="rw-spin"><span class="rw-ic">🎡</span><b>স্পিন</b><span id="rw-spin-sub">ফ্রি স্পিন</span></button>
+    <button class="reward-chip" id="rw-board"><span class="rw-ic">🏆</span><b>লিডারবোর্ড</b><span>সেরাদের তালিকা</span></button>
+    <button class="reward-chip" id="rw-missions"><span class="rw-ic">🎯</span><b>মিশন</b><span id="rw-missions-sub">মিশন</span></button>
   </div>
+  <button id="btn-gift" class="btn gift gift-solo hidden">🎁 Daily Gift +200</button>
+  <button id="btn-board" class="btn hidden">🏆 Leaderboard</button>
+
+  <button id="btn-install" class="btn install-btn hidden">📲 Install App — হোম স্ক্রিনে রাখুন</button>
+
+  <div id="comeback-banner" class="comeback-banner hidden">
+    <span class="comeback-text">👋 ফিরে আসায় স্বাগতম! আপনার জন্য <b>+150</b> কয়েন বোনাস অপেক্ষা করছে</span>
+    <button id="btn-comeback-claim" class="btn small primary">Claim +150</button>
+  </div>
+
+  <p id="streak-line" class="streak-line hidden"></p>
 
   <p id="home-error" class="error"></p>
+
+  <nav class="bottom-nav" aria-label="Main navigation">
+    <button data-nav="home" class="active"><span class="nav-ic">🏠</span><span>HOME</span></button>
+    <button data-nav="event"><span class="nav-ic">🏆</span><span>EVENT</span></button>
+    <button data-nav="adda"><span class="nav-ic">🎙️</span><span>ADDA</span><i class="nav-new">NEW</i></button>
+    <button data-nav="social"><span class="nav-ic">💬</span><span>SOCIAL</span></button>
+  </nav>
 </section>
 
 <!-- ======================= MODE: QUICK MATCH ======================= -->
@@ -123,13 +235,24 @@
     <div class="mode-hero-emoji">⚡</div>
     <h2 class="mode-title">Quick Match</h2>
     <p class="mode-live">🟢 Live players only</p>
-    <p class="mode-sub">One round against a real player. Winner takes the pot — both stakes. Your stake is taken only when the match actually starts, never while searching. Coins are free play money: no real money, no ads, ever.</p>
+    <p class="mode-sub">One round vs real players (2–12) — জয়ী পুরো পট পায়; ৫ জন বা বেশি হলে ২ ওইনার, পট ভাগ ১ম ৬০% · ২য় ৪০%। Searching is free.</p>
   </div>
   <h3 class="mode-h">Pick your stake</h3>
   <div id="tier-list" class="tier-list"></div>
   <p id="quick-note" class="muted mode-note"></p>
+  <div class="mode-card hardcore-card">
+    <label class="hardcore-toggle"><input type="checkbox" id="in-hardcore"> <b>💀 Hardcore Mode</b></label>
+    <p class="muted">No playable-card hints · 15-second turns · <b>double stake, double pot</b>. Only for the brave!</p>
+  </div>
   <div class="mode-action">
     <button id="btn-quick-find" class="btn primary big mode-cta">🔎 Find Match</button>
+  </div>
+  <div class="mode-card ranked-card">
+    <h3 class="mode-card-h">🎯 Ranked Ladder · র‍্যাংকড</h3>
+    <p id="ranked-summary" class="muted">লোড হচ্ছে…</p>
+    <p class="muted">1v1 র‍্যাংকড ম্যাচ — জিতলেই ELO বাড়বে আর সিজন পয়েন্ট (+25) মিলবে। কোনো স্টেক নেই, শুধু সম্মান!</p>
+    <button id="btn-ranked-find" class="btn big">🏆 Ranked খেলুন (1v1)</button>
+    <div id="ranked-extras"></div>
   </div>
 </section>
 
@@ -139,18 +262,34 @@
   <div class="mode-hero">
     <div class="mode-hero-emoji">🤖</div>
     <h2 class="mode-title">Play vs Bots</h2>
-    <p class="mode-sub">Practice against instant bots — first to 500. Bots live only in this slot; every other mode is live humans.</p>
+    <p class="mode-sub">বটের সাথে প্র্যাকটিস — প্রথমে ৫০০ পয়েন্ট জিতলেই ম্যাচ।</p>
   </div>
   <h3 class="mode-h">How many bots?</h3>
   <div class="seg-row" id="bots-pick-row">
-    <button class="seg-card" data-bots="1"><span class="seg-avs"><span class="avatar av1"></span></span><b>1 Bot</b><span class="seg-sub">Duel</span></button>
-    <button class="seg-card selected" data-bots="2"><span class="seg-avs"><span class="avatar av1"></span><span class="avatar av2"></span></span><b>2 Bots</b><span class="seg-sub">Classic trio</span></button>
-    <button class="seg-card" data-bots="3"><span class="seg-avs"><span class="avatar av1"></span><span class="avatar av2"></span><span class="avatar av3"></span></span><b>3 Bots</b><span class="seg-sub">Full table</span></button>
+    <button class="seg-card" data-bots="1"><span class="seg-avs"><span class="avatar av1"></span></span><b>১ বট</b><span class="seg-sub">Duel</span></button>
+    <button class="seg-card selected" data-bots="2"><span class="seg-avs"><span class="avatar av1"></span><span class="avatar av2"></span></span><b>২ বট</b><span class="seg-sub">Classic trio</span></button>
+    <button class="seg-card" data-bots="3"><span class="seg-avs"><span class="avatar av1"></span><span class="avatar av2"></span><span class="avatar av3"></span></span><b>৩ বট</b><span class="seg-sub">Full table</span></button>
+  </div>
+  <h3 class="mode-h">Bot difficulty</h3>
+  <div class="seg-row" id="bots-diff-row">
+    <button class="seg-card small" data-diff="easy"><b>😊 সহজ</b><span class="seg-sub">Chill practice</span></button>
+    <button class="seg-card small selected" data-diff="normal"><b>😐 সাধারণ</b><span class="seg-sub">The classic bots</span></button>
+    <button class="seg-card small" data-diff="hard"><b>😈 কঠিন</b><span class="seg-sub">Ruthless</span></button>
+  </div>
+  <h3 class="mode-h">Turn time</h3>
+  <div class="seg-row wrap" id="bots-timer-row">
+    <button class="seg-chip" data-timer="15">15s</button>
+    <button class="seg-chip selected" data-timer="30">30s</button>
+    <button class="seg-chip" data-timer="45">45s</button>
+    <button class="seg-chip" data-timer="60">60s</button>
   </div>
   <h3 class="mode-h">House rules</h3>
   <div class="toggles switch-toggles" id="bot-toggles"></div>
+  <h3 class="mode-h">স্টেক (Stake)</h3>
+  <div class="stake-chips" id="bot-stakes"></div>
+  <p class="muted" id="bot-stake-note"></p>
   <div class="mode-action">
-    <button id="btn-bots" class="btn primary big mode-cta">▶ Play vs Bots</button>
+    <button id="btn-bots" class="btn primary big mode-cta">▶ বটের সাথে খেলুন</button>
   </div>
 </section>
 
@@ -161,15 +300,46 @@
     <div class="mode-hero-emoji">🌈</div>
     <h2 class="mode-title">Go Wild</h2>
     <p class="mode-live">🟢 Live players only</p>
-    <p class="mode-sub">All Wild against another LIVE player: every single card plays on everything — pure chaos! Action effects (+2, +4, Skip…) still bite. No coins at stake — just glory. First to 500.</p>
+    <p class="mode-sub">সব কার্ডই ওয়াইল্ড — যা খুশি খেলো। প্রথমে ৫০০।</p>
   </div>
+  <div class="wild-fan" aria-hidden="true">
+    <span class="wild-card-mini"><span class="wild-wheel"></span>WILD</span>
+    <span class="wild-card-mini"><span class="wild-wheel"></span>WILD</span>
+    <span class="wild-card-mini"><span class="wild-wheel"></span>WILD</span>
+  </div>
+  <p class="wild-fan-cap">WILD কার্ড — যেকোনো রঙে খেলো</p>
   <div class="mode-card wild-card">
-    <p>🎴 Every card is wild — play anything, any time</p>
-    <p>🔥 +2 / +4 / Skip / Reverse effects still apply</p>
-    <p>🏆 Round-by-round, first to 500 — stay for a rematch</p>
+    <p>🎴 সব কার্ড ওয়াইল্ড — যেকোনো কার্ড যেকোনো সময় খেলো</p>
+    <p>🔥 +2 / +4 / Skip / Reverse এফেক্ট আগের মতোই</p>
+    <p>🏆 রাউন্ডে রাউন্ডে প্রথমে ৫০০ — জিতলেই ম্যাচ</p>
+  </div>
+  <h3 class="mode-h">কতজনের সাথে খেলবেন?</h3>
+  <div class="seg-row wrap" id="wild-count-row">
+    <button class="seg-chip" data-wcount="2">2</button>
+    <button class="seg-chip" data-wcount="3">3</button>
+    <button class="seg-chip selected" data-wcount="4">4</button>
+    <button class="seg-chip" data-wcount="6">6</button>
+    <button class="seg-chip" data-wcount="8">8</button>
+    <button class="seg-chip" data-wcount="12">12</button>
   </div>
   <div class="mode-action">
-    <button id="btn-wild-find" class="btn primary big mode-cta">🔎 Find Match — Live</button>
+    <button id="btn-wild-find" class="btn primary big mode-cta">🔍 লাইভ ম্যাচ খুঁজুন</button>
+  </div>
+  <p class="muted mode-note wild-note">কোনো বট নেই, শুধু আসল খেলোয়াড়।</p>
+</section>
+
+<!-- ======================= PLAYER COUNT (Quick / Wild step 2) ======================= -->
+<section id="view-count" class="view mode-view hidden">
+  <button id="btn-count-back" class="mode-back">‹ Back</button>
+  <div class="mode-hero">
+    <div class="mode-hero-emoji">👥</div>
+    <h2 class="mode-title">কতজনের সাথে খেলবেন?</h2>
+    <p class="mode-sub" id="count-title-sub"></p>
+  </div>
+  <div id="count-grid" class="count-grid"></div>
+  <p class="muted mode-note">যতজন অনলাইনে পাওয়া যাবে, ততজন নিয়েই খেলা শুরু হবে — টেবিল পুরো ভরার জন্য অপেক্ষা করতে হবে না।</p>
+  <div class="mode-action">
+    <button id="btn-count-find" class="btn primary big mode-cta">🔍 Find Match</button>
   </div>
 </section>
 
@@ -179,16 +349,16 @@
   <div class="mode-hero">
     <div class="mode-hero-emoji">👥</div>
     <h2 class="mode-title">Friends</h2>
-    <p class="mode-sub">Private rooms with voice chat 🎙️ — create a room and share the code, or join with a friend's code.</p>
+    <p class="mode-sub">প্রাইভেট রুম • ভয়েস চ্যাট — রুম বানিয়ে কোড শেয়ার করো, বা বন্ধুর কোড দিয়ে ঢোকো।</p>
   </div>
 
   <div class="mode-card">
-    <h3 class="mode-card-h">＋ Create a Room</h3>
+    <h3 class="mode-card-h">＋ রুম তৈরি করুন</h3>
     <div class="seg-row" id="mode-pick-row">
       <button class="seg-card small selected" data-mode="classic"><b>Classic</b><span class="seg-sub">Everyone for themselves</span></button>
-      <button class="seg-card small" data-mode="2v2"><b>Team Mode</b><span class="seg-sub">Even tables · partners across</span></button>
+      <button class="seg-card small" data-mode="2v2"><b>টিম মোড 2v2</b><span class="seg-sub">Even tables · partners across</span></button>
     </div>
-    <h4 class="mode-h">Seats</h4>
+    <h4 class="mode-h">সিট</h4>
     <div class="seg-row wrap" id="seats-pick-row">
       <button class="seg-chip" data-seats="2">2</button>
       <button class="seg-chip" data-seats="3">3</button>
@@ -202,17 +372,51 @@
       <button class="seg-chip" data-seats="11">11</button>
       <button class="seg-chip" data-seats="12">12</button>
     </div>
-    <h4 class="mode-h">House rules</h4>
+    <h4 class="mode-h">টার্ন সময়</h4>
+    <div class="seg-row wrap" id="room-timer-row">
+      <button class="seg-chip" data-timer="15">15s</button>
+      <button class="seg-chip selected" data-timer="30">30s</button>
+      <button class="seg-chip" data-timer="45">45s</button>
+      <button class="seg-chip" data-timer="60">60s</button>
+    </div>
+    <h4 class="mode-h">হাউস রুলস</h4>
     <div class="toggles switch-toggles" id="room-toggles"></div>
-    <button id="btn-create" class="btn primary big mode-cta">＋ Create Room</button>
+    <h4 class="mode-h">স্টেক (Stake)</h4>
+    <div class="stake-chips" id="friend-stakes"></div>
+    <p class="muted" id="friend-stake-note"></p>
+    <button id="btn-create" class="btn primary big mode-cta">＋ রুম তৈরি করুন</button>
   </div>
 
   <div class="mode-card">
-    <h3 class="mode-card-h">🔑 Join a Room</h3>
+    <h3 class="mode-card-h">🔑 রুমে ঢুকুন</h3>
     <div class="join-row big">
       <input id="in-code" type="text" maxlength="6" placeholder="ROOM CODE" autocomplete="off">
       <button id="btn-join" class="btn primary">Join</button>
+      <button id="btn-watch" class="btn">👀 দেখুন (দর্শক)</button>
     </div>
+    <p class="muted">সিট ছাড়াই টেবিল দেখা — দেখুন, চ্যাট করুন, রিঅ্যাক্ট দিন।</p>
+  </div>
+
+  <div class="mode-card" id="friends-card">
+    <h3 class="mode-card-h">👥 আমার বন্ধুরা</h3>
+    <div class="join-row big">
+      <input id="in-friend-id" type="text" inputmode="numeric" maxlength="8" placeholder="Player ID (e.g. 1007)" autocomplete="off">
+      <button id="btn-add-friend" class="btn primary">Add friend</button>
+    </div>
+    <h4 class="mode-h">🔎 বন্ধু খুঁজুন (আইডি, ফোন নম্বর বা নাম)</h4>
+    <div class="join-row big">
+      <input id="in-friend-find" type="text" maxlength="30" placeholder="ID / 01xxxxxxxxx / নাম" autocomplete="off">
+      <button id="btn-friend-find" class="btn primary">খুঁজুন</button>
+    </div>
+    <div id="friend-find-results"></div>
+    <div class="join-row big">
+      <button id="btn-contacts" class="btn">📱 কন্টাক্ট থেকে বন্ধু খুঁজুন</button>
+    </div>
+    <div id="friend-requests"></div>
+    <div id="friend-list"><p class="muted">Loading friends…</p></div>
+    <h4 class="mode-h">🌟 যাদের ফলো করছেন</h4>
+    <div id="following-list"><p class="muted">—</p></div>
+    <p class="referral-note">🎁 বন্ধুদের আমন্ত্রণ জানাও — তারা প্রথম গেম শেষ করলেই তুমি <b>+100</b>, বন্ধু <b>+50</b> কয়েন পাবে! তোমার রেফারেল কোড: <b id="referral-code-friends">—</b></p>
   </div>
 
   <details class="panel rules">
@@ -222,7 +426,6 @@
       <li><b>Skip</b> — next player loses a turn. <b>Reverse</b> — play flips direction (works like Skip with 2 players). <b>+2</b> — next player draws 2 and loses a turn.</li>
       <li><b>Wild</b> — play on anything and pick the next color. <b>Wild +4</b> — same, and the next player draws 4.</li>
       <li><b>Stacking (on):</b> answer a +2 with a +2 or a +4 — but a +4 can only be answered with another +4. The pile grows until someone can't stack and takes it all.</li>
-      <li><b>+4 Challenge (on):</b> think the +4 was a bluff (they held the color)? Challenge! Bluff caught — they draw the pile. Wrong — you draw it plus 2.</li>
       <li><b>UNO:</b> playing down to one card? Tap the UNO button or you can be caught — caught means drawing 2 penalty cards.</li>
       <li><b>All Wild (optional):</b> every card plays on everything. Action effects still apply.</li>
       <li><b>Scoring:</b> win a round to score the value of everyone's leftover cards — numbers at face value, action cards 20, Wilds 50. First to 500 takes the match.</li>
@@ -232,6 +435,33 @@
       <li>You have <b>30 seconds</b> per turn. Run out and you draw automatically.</li>
     </ul>
   </details>
+</section>
+
+<!-- ======================= MODE: DIVISION ======================= -->
+<section id="view-division" class="view mode-view mode-division hidden">
+  <button class="mode-back" data-back>‹ Lobby</button>
+  <div class="division-head">
+    <div id="division-badge" class="division-badge"><span class="division-badge-num">9</span><span class="division-badge-label">DIVISION</span></div>
+    <div class="division-head-text">
+      <h2 class="mode-title division-title">🏆 ডিভিশন</h2>
+      <p id="division-phase-line" class="division-phase-line">লোড হচ্ছে…</p>
+      <p id="division-season-line" class="muted division-season-line"></p>
+    </div>
+  </div>
+  <div class="division-progress-wrap">
+    <div class="division-progress"><div id="division-progress-fill" class="division-progress-fill"></div></div>
+    <p id="division-progress-line" class="division-progress-line"></p>
+  </div>
+  <p id="division-last" class="division-last hidden"></p>
+  <div class="mode-action">
+    <button id="btn-division-find" class="btn primary big mode-cta">▶ Find Match · ডিভিশন ম্যাচ</button>
+  </div>
+  <div class="mode-card division-how">
+    <h3 class="mode-card-h">কীভাবে কাজ করে?</h3>
+    <p>সবাই <b>Division 9</b> থেকে শুরু। জয় = <b>+3</b> পয়েন্ট, ড্র = <b>+1</b> — টার্গেট পয়েন্ট পেলেই প্রমোশন! Division 3 থেকে <b>রেটিং</b> চালু (শুরু 1300): জিতলে বাড়ে, হারলে কমে, ড্রতে +7। প্রতি ম্যাচ সর্বোচ্চ <b>10 মিনিট</b> — সময় শেষে যার হাতে কম মানের কার্ড, সে-ই জয়ী। সংযোগ ছিন্ন = হার। কোনো বট নেই, কোনো স্টেক নেই — শুধু 1v1 লাইভ। সিজন <b>15 দিন</b>; শেষে র‍্যাংক অনুযায়ী কয়েন পুরস্কার!</p>
+  </div>
+  <h3 class="mode-h">👑 Division র‍্যাংকিং <span class="muted">(Division 3+)</span></h3>
+  <div id="division-rankings" class="division-rankings"><p class="muted">লোড হচ্ছে…</p></div>
 </section>
 
 <!-- ======================= ABOUT ======================= -->
@@ -254,17 +484,21 @@
   </div>
   <p class="about-made">Made with ❤️ in Habiganj, Bangladesh</p>
   <p class="about-version muted">UNO Adda · Version <span id="about-version">4.0</span></p>
+  <button id="btn-about-update" class="btn">🔄 আপডেট দেখুন</button>
 </section>
 
 <!-- ======================= LOBBY ======================= -->
 <section id="view-lobby" class="view hidden">
   <h2 class="lobby-title">Room <span id="lobby-code" class="code"></span>
-    <button id="btn-copy" class="btn small">Copy code</button></h2>
+    <button id="btn-copy" class="btn small">Copy code</button>
+    <button id="btn-copy-link" class="btn small">🔗 Invite link</button></h2>
   <p id="lobby-meta" class="muted"></p>
   <div id="lobby-seats" class="seat-list"></div>
+  <div id="watching-strip-lobby" class="watching-strip hidden"></div>
   <div class="lobby-actions">
     <button id="btn-ready" class="btn primary">I'm Ready</button>
     <button id="btn-start" class="btn primary hidden">Start Game</button>
+    <button id="btn-take-seat" class="btn primary hidden">🪑 Take seat</button>
     <button id="btn-leave-lobby" class="btn danger">Leave</button>
   </div>
   <p id="start-hint" class="muted start-hint"></p>
@@ -279,19 +513,35 @@
     </div>
     <p class="voice-note muted"></p>
   </div>
-  <div class="chat panel">
+  <button id="btn-chat-lobby" class="btn chat-toggle">💬 Chat <span id="chat-badge-lobby" class="chat-badge hidden">0</span></button>
+  <div id="chat-panel-lobby" class="chat panel chat-panel hidden">
     <div id="chat-log-lobby" class="chat-log"></div>
-    <div class="chat-row"><input id="chat-in-lobby" type="text" maxlength="200" placeholder="Say something…"><button class="btn chat-send" data-for="lobby">Send</button></div>
+    <div class="chat-row"><input id="chat-in-lobby" type="text" maxlength="300" placeholder="Say something…"><button class="btn chat-send" data-for="lobby">Send</button></div>
   </div>
 </section>
 
 <!-- ======================= GAME ======================= -->
 <section id="view-game" class="view hidden">
   <div id="game-topbar">
-    <span class="coin-chip" title="Your coins — free play money, just for fun"><img class="coin-ic" src="art/coin.webp" alt=""><span class="coin-balance">500</span></span>
+    <button id="btn-mic" class="btn small mic-btn hidden" title="ভয়েস মাইক — চাপ দিলে জয়েন/মিউট">🎤</button>
+    <div id="match-clock" class="match-clock hidden">⏱ 10:00</div>
     <span id="game-mode-label"></span>
+    <span class="game-top-actions">
+      <button id="btn-chat-game" class="btn small chat-toggle">💬 Chat <span id="chat-badge-game" class="chat-badge hidden">0</span></button>
+      <button id="btn-leave-game" class="btn danger small">Leave</button>
+    </span>
   </div>
+  <div id="festival-strip" class="festival-strip hidden">🎉 উৎসবের টেবিল — স্পেশাল ম্যাচ চলছে!</div>
+  <p class="voice-note game-voice-note muted hidden"></p>
+  <div id="watching-strip-game" class="watching-strip hidden"></div>
   <div id="timerbar"><div id="timerfill"></div></div>
+  <!-- Sunset board (v5.26.7): title row sits ABOVE the turn-order strip
+       and OUTSIDE #turn-order-bar — paintTurnOrderBar() replaces that
+       bar's innerHTML on every snapshot, so anything inside it would
+       be wiped. JS (strip/ring slice) sets #room-code-label's
+       textContent to `ROOM <code>` from msg.room.code on each snapshot. -->
+  <div id="turn-order-title"><span id="game-title-brand" class="tob-title">UNO ADDA</span><span id="room-code-label">ROOM</span></div>
+  <div id="turn-order-bar" class="hidden"></div>
 
   <div id="table-scene">
     <div id="table">
@@ -300,7 +550,7 @@
       </svg>
       <div id="pile-area">
         <div class="pile-wrap">
-          <div id="draw-pile" class="card back" title="Draw a card"><span>UNO<br>Adda</span></div>
+          <div id="draw-pile" class="card back" title="Draw a card"><span class="back-oval"><span class="back-word">UNO<br>ADDA</span></span></div>
           <div id="draw-hint" class="draw-hint hidden" aria-hidden="true">
             <svg viewBox="0 0 64 64" class="draw-hint-hand"><path d="M32 6c3 0 5 2 5 5v14l8-3c2-1 5 0 6 2l4 9c3 7 2 14-2 19-4 6-10 8-17 8H26c-6 0-11-3-14-8L6 40c-1-3 0-6 3-7 2-1 5 0 6 2l2 4V14c0-3 2-5 5-5s5 2 5 5V11c0-3 2-5 5-5z" fill="#ffd94d" stroke="#8a6d00" stroke-width="2.5" stroke-linejoin="round"/></svg>
           </div>
@@ -310,46 +560,102 @@
         <div id="color-indicator"></div>
       </div>
     </div>
-    <div id="opponents"></div>
+    <!-- Sunset board (v5.26.7): #opponents is the RING layer — it lives
+         INSIDE #table-scene (after #table so it paints above the felt)
+         and the CSS slice positions it absolute/inset:0. Seats are
+         absolutely positioned inside it by the ring renderer.
+         INTEGRATION WARNING: renderGame() today does
+         $('opponents').innerHTML = ... on every structure change —
+         that wipe MUST preserve/re-create #my-seat (below), or the
+         $('my-info') / $('my-avatar') / $('my-ring') writes in
+         renderGame() crash on null. See html-ring.md. -->
+    <div id="opponents">
+      <div id="my-seat"><span class="av-wrap"><span id="my-avatar" class="my-avatar av av0"></span><svg id="my-ring" class="turn-ring hidden" viewBox="0 0 52 52" aria-hidden="true"><circle class="turn-ring-bg" cx="26" cy="26" r="23"/><circle class="turn-ring-fg" cx="26" cy="26" r="23"/></svg></span><div id="my-info"></div></div>
+    </div>
+    <div id="sheru-layer" aria-hidden="true"></div>
+    <!-- Card feedback (v5.26.9): the inline "who played what" line —
+         part of the table DOM (#table-scene), NOT a toast/banner: it
+         is absolutely positioned inside the scene and fades by
+         opacity only. Text is set by cfShowPlayedLine in app.js. -->
+    <div id="cf-played-line" aria-live="polite"></div>
   </div>
 
-  <div id="turn-banner"></div>
-  <div id="pending-banner"></div>
   <div id="action-row">
+    <div id="turn-banner"></div>
     <button id="btn-uno" class="btn uno">UNO!</button>
+    <button id="btn-sort" class="btn small sort-btn">⇅ Sort: Off</button>
     <button id="btn-pass" class="btn hidden">Pass</button>
-    <button id="btn-challenge" class="btn warn hidden">Challenge +4!</button>
+    <button id="btn-emoji" class="btn small emoji-toggle" title="Reactions and stickers">😀</button>
+  </div>
+  <div id="pending-banner"></div>
+  <div id="game-note" class="game-note" aria-live="polite"></div>
+
+  <div id="emoji-popover" class="hidden">
+    <div id="reaction-bar" aria-label="Quick reactions">
+      <button class="react-btn" data-emoji="😂">😂</button>
+      <button class="react-btn" data-emoji="😮">😮</button>
+      <button class="react-btn" data-emoji="😡">😡</button>
+      <button class="react-btn" data-emoji="👏">👏</button>
+      <button class="react-btn" data-emoji="❤️">❤️</button>
+      <button class="react-btn" data-emoji="🎉">🎉</button>
+    </div>
+    <div id="sticker-bar" aria-label="Table stickers">
+      <button class="sticker-btn" data-sticker="👍">👍</button>
+      <button class="sticker-btn" data-sticker="🔥">🔥</button>
+      <button class="sticker-btn" data-sticker="😂">😂</button>
+      <button class="sticker-btn" data-sticker="😭">😭</button>
+      <button class="sticker-btn" data-sticker="😡">😡</button>
+      <button class="sticker-btn" data-sticker="😎">😎</button>
+      <button class="sticker-btn" data-sticker="❤️">❤️</button>
+      <button class="sticker-btn" data-sticker="🎉">🎉</button>
+    </div>
   </div>
 
   <div id="my-area">
-    <div id="my-seat"><span class="av-wrap"><span id="my-avatar" class="my-avatar av av0"></span><svg id="my-ring" class="turn-ring hidden" viewBox="0 0 52 52" aria-hidden="true"><circle class="turn-ring-bg" cx="26" cy="26" r="23"/><circle class="turn-ring-fg" cx="26" cy="26" r="23"/></svg></span><div id="my-info"></div></div>
+    <!-- Sunset board (v5.26.7): #my-seat moved into #opponents (the ring
+         layer inside #table-scene); #btn-sort moved to #action-row next
+         to UNO!. #my-area keeps the hand only. -->
     <div id="my-hand"></div>
     <div id="hand-hint" class="hand-hint hidden"></div>
   </div>
 
-  <div class="voice-panel panel slim hidden">
-    <div class="voice-head">🎤 Voice chat <span class="voice-status muted"></span></div>
-    <div class="voice-members"></div>
-    <div class="voice-controls">
-      <button class="btn primary voice-join">Join Voice</button>
-      <button class="btn voice-mute hidden">🔇 Mute</button>
-      <button class="btn danger voice-leave hidden">Leave Voice</button>
-    </div>
-    <p class="voice-note muted"></p>
+  <div id="chat-panel-game" class="chat panel slim chat-panel hidden">
+    <div id="chat-log-game" class="chat-log"></div>
+    <div class="chat-row"><input id="chat-in-game" type="text" maxlength="300" placeholder="Chat…"><button class="btn chat-send" data-for="game">Send</button></div>
   </div>
 
-  <div class="chat panel slim">
-    <div id="chat-log-game" class="chat-log"></div>
-    <div class="chat-row"><input id="chat-in-game" type="text" maxlength="200" placeholder="Chat…"><button class="btn chat-send" data-for="game">Send</button></div>
+  <!-- Pot popup (stake-spec-1): pre-match ceremony — every player's
+       stake animates into one pot when a stake match starts. -->
+  <div id="pot-pop" class="pot-pop hidden">
+    <div class="pot-pop-card">
+      <h3 class="pot-pop-title">🪙 পট তৈরি হচ্ছে…</h3>
+      <div id="pot-pop-coins" class="pot-pop-coins"></div>
+      <div class="pot-pop-pot">🏆 পট: <span id="pot-pop-total">0</span> 🪙</div>
+      <p class="pot-pop-sub">জয়ী পুরো পট পাবে</p>
+      <p class="pot-pop-hint muted">যেকোনো জায়গায় ট্যাপ করলে খেলা শুরু হয়ে যাবে</p>
+    </div>
   </div>
-  <button id="btn-leave-game" class="btn danger small">Leave game</button>
 </section>
+
+<!-- DM popup (3.7 fix): body-level, NOT inside #view-game. It used to
+     live inside the game view, so after leaveRoom() → showView('home')
+     hid #view-game, a flushed popup was invisible (0×0 rect) even
+     though dmPopShow() had removed its own `hidden` class — the queue
+     drained and the content was set, but no ancestor-visible popup
+     could ever render at home. Fixed positioning keeps the exact same
+     on-screen geometry (top 52px, 540px max, centred on the 560px
+     column) in-game and out. -->
+<div id="dm-pop" class="dm-pop hidden">
+  <div class="dm-pop-head"><b id="dm-pop-name">💬</b><button id="dm-pop-close" class="dm-pop-x" title="বন্ধ করুন">✕</button></div>
+  <p id="dm-pop-text"></p>
+  <div class="dm-pop-row"><input id="dm-pop-in" type="text" maxlength="300" placeholder="রিপ্লাই লিখুন…"><button id="dm-pop-send" class="btn small primary">পাঠান</button></div>
+</div>
 
 <!-- color picker -->
 <div id="color-modal" class="modal hidden">
   <div class="modal-box">
     <h3>Pick a color</h3>
-    <div class="color-grid">
+    <div class="color-grid color-diamond" data-picker="diamond">
       <button class="color-btn red" data-color="red"></button>
       <button class="color-btn blue" data-color="blue"></button>
       <button class="color-btn yellow" data-color="yellow"></button>
@@ -364,12 +670,66 @@
     <h3 id="end-title"></h3>
     <p id="end-match"></p>
     <p id="end-payout" class="hidden"></p>
+    <div id="end-xp" class="end-xp hidden"></div>
+    <div id="end-sheru" class="sheru-celebrate hidden"></div>
+    <div id="end-podium" class="end-podium hidden"></div>
+    <div id="win-emote-show" class="win-emote-show hidden"></div>
+    <div id="win-emote-row" class="win-emote-row hidden">
+      <span class="muted">Celebrate:</span>
+      <button class="win-emote-btn" data-emote="🎉">🎉</button>
+      <button class="win-emote-btn" data-emote="👑">👑</button>
+      <button class="win-emote-btn" data-emote="😎">😎</button>
+      <button class="win-emote-btn" data-emote="🔥">🔥</button>
+      <button class="win-emote-btn" data-emote="💪">💪</button>
+      <button class="win-emote-btn" data-emote="😂">😂</button>
+      <button class="win-emote-btn" data-emote="🙏">🙏</button>
+      <button class="win-emote-btn" data-emote="😭">😭</button>
+    </div>
     <table id="end-table"></table>
     <div id="end-scorecard"></div>
     <button id="btn-again" class="btn primary big">Play Next Round</button>
+    <div id="end-challenge-row" class="join-row big hidden">
+      <button id="btn-revenge" class="btn">😤 রিভেঞ্জ ম্যাচ</button>
+      <button id="btn-honor" class="btn">🎖️ সম্মানের চ্যালেঞ্জ</button>
+    </div>
+    <button id="btn-share-result" class="btn big">📤 Share Result</button>
+    <button id="btn-rematch" class="btn big hidden">↻ Rematch — fresh match</button>
+    <p id="rematch-status" class="muted hidden"></p>
     <button id="btn-quick-again" class="btn primary big hidden">↻ Play Again</button>
     <p id="end-wait" class="muted hidden">Waiting for the host to start the next round…</p>
     <button id="btn-exit" class="btn">Back to Home</button>
+  </div>
+</div>
+
+<!-- match replay viewer (Build 4) -->
+<div id="replay-modal" class="modal hidden">
+  <div class="modal-box replay-box">
+    <h3 id="replay-title">🎬 Match Replay</h3>
+    <p id="replay-sub" class="muted"></p>
+    <div id="replay-stage" class="replay-stage"></div>
+    <div id="replay-highlights" class="replay-highlights"></div>
+    <div class="replay-controls">
+      <button id="btn-replay-prev" class="btn">⏮ Prev</button>
+      <button id="btn-replay-play" class="btn primary">▶ Play</button>
+      <button id="btn-replay-next" class="btn">Next ⏭</button>
+      <span id="replay-step" class="muted"></span>
+    </div>
+    <div class="replay-controls">
+      <span class="muted">গতি:</span>
+      <button class="btn small" data-speed="0.5">0.5×</button>
+      <button class="btn small" data-speed="1">1×</button>
+      <button class="btn small" data-speed="2">2×</button>
+      <button class="btn small" data-speed="4">4×</button>
+    </div>
+    <div class="replay-controls">
+      <button id="btn-replay-bookmark" class="btn">🔖 বুকমার্ক</button>
+      <button id="btn-replay-video" class="btn">🎞️ ভিডিও সেভ</button>
+    </div>
+    <div class="join-row big">
+      <input id="in-replay-share" type="text" inputmode="numeric" maxlength="8" placeholder="শেয়ার: Player ID" autocomplete="off">
+      <button id="btn-replay-share" class="btn">📤 রিপ্লে শেয়ার</button>
+    </div>
+    <button id="btn-replay-close" class="btn">Close</button>
   </div>
 </div>
 
@@ -379,8 +739,10 @@
     <div id="mm-searching">
       <h3 id="mm-title">⚡ Finding a live player…</h3>
       <div class="mm-spinner" aria-hidden="true"></div>
+      <div class="mm-radar" aria-hidden="true"><span class="mm-radar-dot"></span></div>
       <div id="mm-slots" class="mm-slots"></div>
-      <p id="mm-pool-label" class="muted">Quick Match · one round · winner takes the pot</p>
+      <p id="mm-table-status" class="mm-table-status"></p>
+      <p id="mm-pool-label" class="muted">Quick Match · one round · জয়ী পুরো পট পাবে</p>
       <p id="mm-elapsed" class="mm-elapsed">Searching… 0s</p>
       <button id="btn-mm-cancel" class="btn danger">Cancel</button>
     </div>
@@ -406,6 +768,7 @@
 <!-- profile -->
 <div id="profile-modal" class="modal hidden">
   <div class="modal-box profile-box">
+    <div id="profile-cover" class="profile-cover cover-0"></div>
     <div id="profile-photo" class="profile-photo av av0"></div>
     <label class="field profile-name-field"><span class="field-label">Display name</span>
       <span class="profile-name-row">
@@ -414,16 +777,148 @@
       </span>
     </label>
     <p class="profile-meta"><span id="profile-id">ID: —</span> · <span id="profile-phone"></span></p>
+    <p id="profile-identity" class="profile-identity"></p>
+    <p id="profile-bio" class="profile-bio muted"></p>
     <p id="profile-badge" class="badge-tier"></p>
+    <div id="profile-level-block" class="profile-level">
+      <div class="level-head"><span id="profile-level-badge" class="level-badge big">LV 1</span><span id="profile-level-text" class="muted">0 / 100 XP</span></div>
+      <div class="xp-bar"><div id="profile-xp-fill" class="xp-fill" style="width:0%"></div></div>
+    </div>
     <div class="profile-stats">
+      <div><b id="stat-elo">1000</b><span>ELO · <span id="stat-tier">Bronze</span></span></div>
+      <div><b id="stat-peak">1000</b><span>সর্বোচ্চ ELO 👑</span></div>
+      <div><b id="stat-ach-score">0</b><span>অ্যাচিভমেন্ট স্কোর ⭐</span></div>
       <div><b id="stat-matches">0</b><span>Matches</span></div>
-      <div><b id="stat-wins">0</b><span>Wins</span></div>
       <div><b id="stat-winrate">0%</b><span>Win rate</span></div>
+      <div><b id="stat-streak">0</b><span>Win streak 🔥</span></div>
+      <div><b id="stat-wins">0</b><span>Wins</span></div>
       <div><b id="stat-coins-won">0</b><span>Coins won</span></div>
     </div>
+    <p id="profile-clan" class="profile-clan muted"></p>
     <p class="profile-coins">Balance
-      <span class="coin-chip"><img class="coin-ic" src="art/coin.webp" alt=""><span id="profile-coins">0</span></span>
+      <span class="coin-chip"><img class="coin-ic" src="art/coin_64.webp" alt=""><span id="profile-coins">0</span></span>
     </p>
+    <div id="profile-menu">
+      <div id="profile-sheru" class="sheru-hero"></div>
+      <p class="profile-menu-group">সোশ্যাল</p>
+      <button class="profile-menu-row" data-open-sub="friends"><span class="pmr-ic">👥</span><span class="pmr-label">ফ্রেন্ডস</span><span class="pmr-badge bell-badge hidden" id="profile-friends-badge">0</span><span class="pmr-arrow">›</span></button>
+      <button class="profile-menu-row" data-open-sub="social"><span class="pmr-ic">🎁</span><span class="pmr-label">রেফারেল, প্রোমো ও ব্লক তালিকা</span><span class="pmr-arrow">›</span></button>
+      <p class="profile-menu-group">ম্যাচ</p>
+      <button class="profile-menu-row" data-open-sub="feats"><span class="pmr-ic">🏆</span><span class="pmr-label">অর্জন ও স্ট্রিক</span><span class="pmr-arrow">›</span></button>
+      <button class="profile-menu-row" data-open-sub="replays"><span class="pmr-ic">🎬</span><span class="pmr-label">ম্যাচ রিপ্লে</span><span class="pmr-arrow">›</span></button>
+      <button class="profile-menu-row" data-open-sub="history"><span class="pmr-ic">🕘</span><span class="pmr-label">ম্যাচ হিস্ট্রি</span><span class="pmr-arrow">›</span></button>
+      <p class="profile-menu-group">সাজসজ্জা</p>
+      <button class="profile-menu-row" data-open-sub="custom"><span class="pmr-ic">🎨</span><span class="pmr-label">কাস্টমাইজ ও থিম</span><span class="pmr-arrow">›</span></button>
+      <p class="profile-menu-group">সেটিংস</p>
+      <button class="profile-menu-row" data-open-sub="sound"><span class="pmr-ic">🔊</span><span class="pmr-label">সাউন্ড ও ভয়েস</span><span class="pmr-arrow">›</span></button>
+      <button class="profile-menu-row" data-open-sub="settings"><span class="pmr-ic">⚙️</span><span class="pmr-label">আরও সেটিংস</span><span class="pmr-arrow">›</span></button>
+      <p class="profile-menu-group">অ্যাকাউন্ট</p>
+      <button class="profile-menu-row" data-open-sub="account"><span class="pmr-ic">👤</span><span class="pmr-label">অ্যাকাউন্ট</span><span class="pmr-arrow">›</span></button>
+    </div>
+    <div class="profile-sub hidden" data-sub="friends">
+      <button class="btn small profile-back" data-back-sub>‹ প্রোফাইল</button>
+      <h4 class="profile-h">👥 ফ্রেন্ডস</h4>
+      <div id="profile-friends"><p class="muted">Loading…</p></div>
+    </div>
+    <div class="profile-sub hidden" data-sub="social">
+      <button class="btn small profile-back" data-back-sub>‹ প্রোফাইল</button>
+    <h4 class="profile-h">🎁 Referral</h4>
+    <p class="referral-line">বন্ধুদের আপনার কোড দিয়ে সাইন আপ করতে বলুন — তারা প্রথম গেম শেষ করলেই আপনি <b>+100</b>, তারা <b>+50</b> কয়েন পাবেন!<br>আপনার রেফারেল কোড: <b id="referral-code">—</b></p>
+    <h4 class="profile-h">🎟️ Promo Code · প্রোমো কোড</h4>
+    <div class="join-row big">
+      <input id="in-promo" type="text" maxlength="16" placeholder="প্রোমো কোড লিখুন" autocomplete="off">
+      <button id="btn-promo" class="btn primary">Redeem</button>
+    </div>
+    <h4 class="profile-h">🚫 Blocked Players · ব্লক তালিকা</h4>
+    <div id="profile-blocks"><p class="muted">কাউকে ব্লক করেননি।</p></div>
+    </div>
+    <div class="profile-sub hidden" data-sub="feats">
+      <button class="btn small profile-back" data-back-sub>‹ প্রোফাইল</button>
+    <h4 class="profile-h">🏆 Achievements · অর্জন</h4>
+    <div id="profile-achievements"><p class="muted">Loading…</p></div>
+    <h4 class="profile-h">🕵️ গোপন অ্যাচিভমেন্ট</h4>
+    <div id="profile-secrets"><p class="muted">Loading…</p></div>
+    <h4 class="profile-h">🔥 Login Streak</h4>
+    <div id="profile-streak"><p class="muted">Loading…</p></div>
+    </div>
+    <div class="profile-sub hidden" data-sub="replays">
+      <button class="btn small profile-back" data-back-sub>‹ প্রোফাইল</button>
+    <h4 class="profile-h">🎬 Match Replays · রিপ্লে</h4>
+    <div id="profile-replays"><p class="muted">No replays yet — finish a friend or live match!</p></div>
+    <div id="replay-bookmarks"></div>
+    <div id="replay-collection"></div>
+    </div>
+    <div class="profile-sub hidden" data-sub="history">
+      <button class="btn small profile-back" data-back-sub>‹ প্রোফাইল</button>
+    <h4 class="profile-h">Match History</h4>
+    <div id="profile-history"><p class="muted">No finished games yet.</p></div>
+    <h4 class="profile-h">🔍 বিস্তারিত হিস্ট্রি (ফিল্টার ও সার্চ)</h4>
+    <div class="customize-box">
+      <div class="join-row big">
+        <select id="hist-mode">
+          <option value="">সব মোড</option>
+          <option value="quick">⚡ Quick</option>
+          <option value="wild">🌈 Wild</option>
+          <option value="bots">🤖 Bots</option>
+          <option value="friends">👥 Friends</option>
+          <option value="ranked">🎯 Ranked</option>
+          <option value="hardcore">💀 Hardcore</option>
+          <option value="tournament">🏆 Tournament</option>
+          <option value="division">🏆 Division</option>
+        </select>
+        <select id="hist-result">
+          <option value="">সব ফল</option>
+          <option value="win">শুধু জয়</option>
+          <option value="loss">শুধু হার</option>
+        </select>
+      </div>
+      <div class="join-row big">
+        <input id="hist-q" type="text" maxlength="30" placeholder="প্রতিপক্ষের নামে খুঁজুন" autocomplete="off">
+        <button id="btn-hist-filter" class="btn primary">খুঁজুন</button>
+      </div>
+      <span class="field-label">📈 ফর্ম গ্রাফ (শেষ ৩০ ম্যাচ)</span>
+      <canvas id="form-graph" width="300" height="60" class="form-graph"></canvas>
+      <div id="history-full"><p class="muted">—</p></div>
+      <span class="field-label">⚔️ প্রতিপক্ষভিত্তিক রেকর্ড</span>
+      <div id="history-opponents"><p class="muted">—</p></div>
+    </div>
+    </div>
+    <div class="profile-sub hidden" data-sub="custom">
+      <button class="btn small profile-back" data-back-sub>‹ প্রোফাইল</button>
+    <h4 class="profile-h">🎨 Customize · সাজান</h4>
+    <div class="customize-box">
+      <label class="field"><span class="field-label">Bio / Status</span>
+        <input id="in-bio" type="text" maxlength="80" placeholder="নিজের সম্পর্কে এক লাইন…" autocomplete="off">
+      </label>
+      <span class="field-label">Cover banner</span>
+      <div id="cover-grid" class="cover-grid"></div>
+      <span class="field-label">Name color</span>
+      <div id="color-grid" class="color-grid-pick"></div>
+      <label class="field"><span class="field-label">Home district · জেলা</span>
+        <select id="in-district"><option value="">— সিলেক্ট করুন —</option></select>
+      </label>
+      <label class="field"><span class="field-label">Title · টাইটেল</span>
+        <select id="in-title"></select>
+      </label>
+      <button id="btn-customize-save" class="btn primary">💾 Save customization</button>
+      <span class="field-label">Card skin · কার্ড স্কিন</span>
+      <div id="skin-grid" class="cosmetic-grid"><p class="muted">Loading…</p></div>
+      <span class="field-label">Avatar frame · ফ্রেম</span>
+      <div id="frame-grid" class="cosmetic-grid"><p class="muted">Loading…</p></div>
+      <div id="cosmetic-extras"></div>
+      <span class="field-label">👀 কম্বো প্রিভিউ (স্কিন + ফ্রেম)</span>
+      <div id="combo-preview" class="combo-preview"><p class="muted">একটি স্কিন ও ফ্রেমে ট্যাপ করলেই এখানে প্রিভিউ দেখা যাবে।</p></div>
+    </div>
+    <h4 class="profile-h">🎨 Theme · থিম</h4>
+    <div class="customize-box">
+      <label class="field"><span class="field-label">App theme · অ্যাপের থিম</span>
+        <select id="set-theme">
+          <option value="classic">🌈 Classic — রঙিন (default)</option>
+          <option value="elite">🖤 Dark Elite Pack — ম্যাট কালো ও সোনালি</option>
+        </select>
+      </label>
+      <p class="muted">Dark Elite Pack বাছলে পুরো অ্যাপের প্যানেল ও বোতাম ম্যাট কালো-সোনালি হয়ে যাবে। Classic-এ ফিরলেই আগের রঙিন লুক।</p>
+    </div>
     <h4 class="profile-h">Character <span class="muted">(shown when you have no photo)</span></h4>
     <div class="avatar-grid">
       <button class="pick-av" data-av="0"><span class="avatar av0"></span></button>
@@ -435,9 +930,175 @@
     <input id="photo-file" type="file" accept="image/*" class="hidden">
     <h4 class="profile-h">Table skin <span class="muted">(only you see your skin)</span></h4>
     <div class="skin-grid">
-      <button class="skin-pick" data-skin="green"><span class="skin-swatch skin-green"></span>Classic Green</button>
-      <button class="skin-pick" data-skin="blue"><span class="skin-swatch skin-blue"></span>Royal Blue</button>
-      <button class="skin-pick" data-skin="purple"><span class="skin-swatch skin-purple"></span>Deep Purple</button>
+      <button class="skin-pick" data-skin="green"><span class="skin-swatch skin-green"></span>🌊 Ocean</button>
+      <button class="skin-pick" data-skin="blue"><span class="skin-swatch skin-blue"></span>🌅 Sunset</button>
+      <button class="skin-pick" data-skin="purple"><span class="skin-swatch skin-purple"></span>🍬 Candy</button>
+    </div>
+    </div>
+    <div class="profile-sub hidden" data-sub="sound">
+      <button class="btn small profile-back" data-back-sub>‹ প্রোফাইল</button>
+    <h4 class="profile-h">🔊 Sound & Voice · সাউন্ড</h4>
+    <div class="customize-box">
+      <label class="set-row"><span class="field-label">🔊 Sound effects · সাউন্ড ইফেক্ট</span>
+        <span class="switch"><input id="set-sound-on" type="checkbox"><span class="switch-track"></span></span>
+      </label>
+      <label class="set-row"><span class="field-label">🎵 Music · মিউজিক</span>
+        <span class="switch"><input id="set-music-on" type="checkbox"><span class="switch-track"></span></span>
+      </label>
+      <label class="field"><span class="field-label">Sound pack</span>
+        <select id="set-sound-pack">
+          <option value="classic">🎵 Classic</option>
+          <option value="arcade">🕹️ Arcade</option>
+          <option value="soft">🌙 Soft</option>
+        </select>
+      </label>
+      <label class="field"><span class="field-label">Announcer style</span>
+        <select id="set-announcer">
+          <option value="classic">🎙️ Classic</option>
+          <option value="excited">🔥 Excited</option>
+        </select>
+      </label>
+      <label class="field"><span class="field-label">Announcement language</span>
+        <select id="set-ann-lang">
+          <option value="bn">🇧🇩 বাংলা</option>
+          <option value="en">🇬🇧 English</option>
+        </select>
+      </label>
+      <label class="field"><span class="field-label">🔊 সাউন্ড ভলিউম</span>
+        <input id="set-vol-sfx" type="range" min="0" max="100" value="100">
+      </label>
+      <label class="field"><span class="field-label">🎵 মিউজিক ভলিউম</span>
+        <input id="set-vol-music" type="range" min="0" max="100" value="100">
+      </label>
+    </div>
+    </div>
+    <div class="profile-sub hidden" data-sub="settings">
+      <button class="btn small profile-back" data-back-sub>‹ প্রোফাইল</button>
+    <h4 class="profile-h">⚙️ আরও সেটিংস</h4>
+    <div class="customize-box">
+      <label class="field"><span class="field-label">আমন্ত্রণ নিয়ন্ত্রণ (কারা ডাকতে পারবে)</span>
+        <select id="set-invite-control">
+          <option value="all">সবাই</option>
+          <option value="friends">শুধু বন্ধুরা</option>
+          <option value="none">কেউ না</option>
+        </select>
+      </label>
+      <label class="set-row"><span class="field-label">💤 অটো-ডিক্লাইন (ব্যস্ত মোড)</span>
+        <span class="switch"><input id="set-auto-decline" type="checkbox"><span class="switch-track"></span></span>
+      </label>
+      <label class="field"><span class="field-label">ব্যস্ততার নোট</span>
+        <input id="set-busy-note" type="text" maxlength="60" placeholder="যেমন: অফিসে আছি" autocomplete="off">
+      </label>
+      <label class="field"><span class="field-label">প্রোফাইল গোপনীয়তা</span>
+        <select id="set-privacy">
+          <option value="public">সবার জন্য খোলা</option>
+          <option value="friends">শুধু বন্ধুদের</option>
+          <option value="private">সম্পূর্ণ প্রাইভেট</option>
+        </select>
+      </label>
+      <label class="set-row"><span class="field-label">🎓 প্রশিক্ষক হতে চাই (ট্রেনিং রুম)</span>
+        <span class="switch"><input id="set-trainer" type="checkbox"><span class="switch-track"></span></span>
+      </label>
+      <label class="field"><span class="field-label">ডিফল্ট মোড (অ্যাপ খুললেই হাইলাইট)</span>
+        <select id="set-default-mode">
+          <option value="">কোনোটিই না</option>
+          <option value="bots">🤖 Bots</option>
+          <option value="quick">⚡ Quick Match</option>
+          <option value="wild">🌈 Go Wild</option>
+          <option value="friends">👥 Friends</option>
+          <option value="division">🏆 Division</option>
+        </select>
+      </label>
+      <label class="field"><span class="field-label">নিজের সিটের অবস্থান (প্রতিপক্ষের সারি)</span>
+        <select id="set-seat-pos">
+          <option value="normal">স্বাভাবিক ক্রম</option>
+          <option value="flipped">উল্টো ক্রম</option>
+        </select>
+      </label>
+      <label class="set-row"><span class="field-label">🃏 বড় কার্ডে নিশ্চিতকরণ (Wild / +4)</span>
+        <span class="switch"><input id="set-confirm-big" type="checkbox"><span class="switch-track"></span></span>
+      </label>
+      <label class="set-row"><span class="field-label">📱 ম্যাচে স্ক্রিন জাগিয়ে রাখা</span>
+        <span class="switch"><input id="set-wake-lock" type="checkbox"><span class="switch-track"></span></span>
+      </label>
+      <label class="set-row"><span class="field-label">🤚 বাম-হাতি মোড</span>
+        <span class="switch"><input id="set-left-hand" type="checkbox"><span class="switch-track"></span></span>
+      </label>
+      <label class="set-row"><span class="field-label">🔆 উচ্চ কনট্রাস্ট</span>
+        <span class="switch"><input id="set-contrast" type="checkbox"><span class="switch-track"></span></span>
+      </label>
+      <label class="set-row"><span class="field-label">🂡 বড় কার্ড (হাতের কার্ড বড় দেখাবে)</span>
+        <span class="switch"><input id="set-big-cards" type="checkbox"><span class="switch-track"></span></span>
+      </label>
+      <label class="set-row"><span class="field-label">📳 ভাইব্রেশন (পালা/পেনাল্টি/জয়ে)</span>
+        <span class="switch"><input id="set-haptics" type="checkbox"><span class="switch-track"></span></span>
+      </label>
+      <label class="set-row"><span class="field-label">📉 লো-ডেটা মোড (হালকা)</span>
+        <span class="switch"><input id="set-low-data" type="checkbox"><span class="switch-track"></span></span>
+      </label>
+      <label class="set-row"><span class="field-label">🔷 কালারব্লাইন্ড সাপোর্ট (রঙে আকৃতি চিহ্ন)</span>
+        <span class="switch"><input id="set-colorblind" type="checkbox"><span class="switch-track"></span></span>
+      </label>
+      <p class="muted" id="data-usage-line">ডেটা ব্যবহার: —</p>
+      <div class="join-row big">
+        <button id="btn-clear-cache" class="btn">🧹 ক্যাশ পরিষ্কার</button>
+        <button id="btn-reset-settings" class="btn danger">↩️ সেটিংস রিসেট</button>
+      </div>
+      <p class="muted" id="app-info-line">অ্যাপের তথ্য: —</p>
+    </div>
+    </div>
+    <div class="profile-sub hidden" data-sub="account">
+      <button class="btn small profile-back" data-back-sub>‹ প্রোফাইল</button>
+    <h4 class="profile-h">👤 অ্যাকাউন্ট</h4>
+    <div class="customize-box">
+      <div id="guest-link-box" class="hidden">
+        <p class="muted">আপনি অতিথি মোডে আছেন — ফোন নম্বর ও পাসওয়ার্ড যোগ করলে এই অ্যাকাউন্টটাই স্থায়ী হয়ে যাবে।</p>
+        <label class="field"><span class="field-label">Mobile number</span>
+          <input id="in-link-phone" type="tel" inputmode="numeric" maxlength="11" placeholder="01712345678" autocomplete="tel">
+        </label>
+        <label class="field"><span class="field-label">নতুন পাসওয়ার্ড (6+)</span>
+          <input id="in-link-pass" type="password" placeholder="Password" autocomplete="new-password">
+        </label>
+        <button id="btn-link-phone" class="btn primary">📱 নম্বর যুক্ত করুন</button>
+      </div>
+      <span class="field-label">✔️ যাচাইকৃত ব্যাজ (OTP)</span>
+      <div class="join-row big">
+        <button id="btn-otp-req" class="btn">কোড পাঠান</button>
+        <input id="in-otp-code" type="text" inputmode="numeric" maxlength="6" placeholder="৬-সংখ্যার কোড" autocomplete="one-time-code">
+        <button id="btn-otp-verify" class="btn primary">যাচাই</button>
+      </div>
+      <p class="muted">কোডটি আপনার ইনবক্সে যাবে (অন্য সাইন-ইন করা ডিভাইসে দেখুন)।</p>
+      <span class="field-label">📷 QR দিয়ে অন্য ডিভাইসে লগইন</span>
+      <div id="qr-box">
+        <canvas id="qr-canvas" width="29" height="29" class="qr-canvas hidden"></canvas>
+        <p class="muted" id="qr-line">—</p>
+        <button id="btn-qr-create" class="btn">QR কোড বানান</button>
+      </div>
+      <span class="field-label">🔗 প্রোফাইল লিংক</span>
+      <div class="join-row big">
+        <input id="in-profile-link" type="text" readonly value="">
+        <button id="btn-copy-profile-link" class="btn">কপি</button>
+      </div>
+      <span class="field-label">✨ পছন্দের প্লেয়ার আইডি (একবারই বদলানো যায়)</span>
+      <div class="join-row big">
+        <input id="in-vanity" type="text" inputmode="numeric" maxlength="8" placeholder="100000–99999999" autocomplete="off">
+        <button id="btn-vanity" class="btn">সেট করুন</button>
+      </div>
+      <div id="google-link-box"></div>
+      <span class="field-label">📱 লগইন করা ডিভাইস</span>
+      <div id="device-list"><p class="muted">—</p></div>
+      <button id="btn-logout-all" class="btn">সব ডিভাইস থেকে লগআউট</button>
+      <span class="field-label">🧾 আমার তথ্য</span>
+      <div class="join-row big">
+        <button id="btn-export" class="btn">⬇️ তথ্য ডাউনলোড (JSON)</button>
+      </div>
+      <div id="transparency-box" class="muted"></div>
+      <span class="field-label">⚠️ অ্যাকাউন্ট মুছে ফেলা</span>
+      <div class="join-row big">
+        <input id="in-delete-pass" type="password" placeholder="পাসওয়ার্ড দিয়ে নিশ্চিত করুন" autocomplete="current-password">
+        <button id="btn-delete-account" class="btn danger">মুছে ফেলুন</button>
+      </div>
+    </div>
     </div>
     <div class="profile-actions">
       <button id="btn-admin" class="btn hidden">🛡️ Admin Panel</button>
@@ -448,6 +1109,51 @@
 </div>
 
 <!-- notifications inbox -->
+<!-- (No notification gate on web — owner rule 2026-11-23: the web
+     never asks for notification permission; the APK will.) -->
+<!-- admin announcement: fullscreen takeover, shown on EVERY app
+     load/refresh while an announcement is active; ✕ or the
+     30-second countdown dismisses it. -->
+<div id="announce-pop" class="announce-pop hidden">
+  <div class="announce-pop-card">
+    <button id="announce-pop-x" class="announce-pop-x" title="বন্ধ করুন">✕</button>
+    <div class="announce-pop-ic">📣</div>
+    <h3 id="announce-pop-title"></h3>
+    <p id="announce-pop-body"></p>
+    <div class="announce-count"><div id="announce-count-fill"></div></div>
+    <p class="muted announce-count-line"><span id="announce-count-sec">30</span> সেকেন্ডে নিজে নিজে বন্ধ হয়ে যাবে</p>
+  </div>
+</div>
+<!-- Notify-hub K: FULLSCREEN match invite (owner pick "পুরো স্ক্রিন
+     ইনভাইট"). The INVITED player picks the stake (admin tier list);
+     their balance shows; a 30-second countdown runs the invite out. -->
+<div id="invite-pop" class="invite-pop hidden">
+  <div class="invite-pop-card">
+    <button id="invite-pop-x" class="invite-pop-x" title="নাকচ করুন">✕</button>
+    <div id="invite-pop-avatar" class="invite-pop-avatar"></div>
+    <h3 id="invite-pop-name"></h3>
+    <p class="invite-pop-sub">🎮 আপনাকে স্টেক ম্যাচে ইনভাইট করেছেন</p>
+    <p class="invite-pop-mode">ক্লাসিক ১v১ · জয়ী পুরো পট পাবে</p>
+    <p class="invite-pop-label">স্টেক বেছে নিন — দুজনেরই এই পরিমাণ কাটা যাবে</p>
+    <div class="invite-stakes" id="invite-stakes"></div>
+    <p id="invite-pop-balance" class="invite-pop-balance"></p>
+    <p id="invite-pop-error" class="error hidden"></p>
+    <div class="announce-count"><div id="invite-count-fill"></div></div>
+    <p class="muted announce-count-line"><span id="invite-count-sec">30</span> সেকেন্ড বাকি</p>
+    <button id="btn-invite-accept" class="btn primary big">এক্সেপ্ট করুন</button>
+    <button id="btn-invite-decline" class="btn ghost">নাকচ করুন</button>
+  </div>
+</div>
+<!-- Notify-hub K: the inviter's waiting card while the friend decides. -->
+<div id="invite-wait" class="modal hidden">
+  <div class="modal-box invite-wait-box">
+    <div class="push-gate-ic">🎮</div>
+    <h3>ইনভাইট পাঠানো হয়েছে</h3>
+    <p id="invite-wait-text" class="muted"></p>
+    <p class="muted"><span id="invite-wait-sec">30</span> সেকেন্ড বাকি…</p>
+    <button id="btn-invite-cancel" class="btn ghost">ইনভাইট বাতিল করুন</button>
+  </div>
+</div>
 <div id="inbox-modal" class="modal hidden">
   <div class="modal-box">
     <h3>🔔 Notifications</h3>
@@ -456,6 +1162,11 @@
       <p class="muted">Get offers and news on your phone, even when the app is closed.</p>
       <button id="btn-inbox-enable" class="btn primary">📲 নোটিফিকেশন চালু করুন</button>
     </div>
+    <div id="summary-card" class="summary-card hidden">
+      <div class="summary-head"><b>📋 যা মিস করেছেন</b><button id="btn-summary-dismiss" class="btn small">ঠিক আছে</button></div>
+      <div id="summary-body"></div>
+    </div>
+    <div id="inbox-tabs" class="inbox-tabs"></div>
     <div id="inbox-rows"></div>
     <div class="modal-actions">
       <button id="btn-inbox-readall" class="btn">Mark all read</button>
@@ -467,20 +1178,29 @@
 <!-- admin control center (only rendered for admin accounts) -->
 <div id="admin-modal" class="modal hidden">
   <div class="modal-box admin-box">
-    <h3>🛡️ Admin Panel</h3>
+    <div class="admin-head">
+      <h3>🛡️ Admin Control Center</h3>
+      <p>UNO Adda — সবকিছু এক জায়গায় · Coins are free play money</p>
+    </div>
     <div class="admin-tabs">
       <button class="admin-tab active" data-atab="overview">📊 Overview</button>
       <button class="admin-tab" data-atab="users">👥 Users</button>
-      <button class="admin-tab" data-atab="notify">📢 Notify</button>
-      <button class="admin-tab" data-atab="board">🏆 Board</button>
-      <button class="admin-tab" data-atab="rooms">🎮 Rooms</button>
+      <button class="admin-tab" data-atab="notify">🔔 Notify</button>
+      <button class="admin-tab" data-atab="announce">📣 ঘোষণা</button>
+      <button class="admin-tab" data-atab="board">🏆 Leaderboard</button>
+      <button class="admin-tab" data-atab="rooms">🎮 Live Rooms</button>
       <button class="admin-tab" data-atab="settings">⚙️ Settings</button>
       <button class="admin-tab" data-atab="audit">📜 Activity</button>
+      <button class="admin-tab" data-atab="tournaments">🏆 Tournaments</button>
+      <button class="admin-tab" data-atab="reports">🚩 Reports</button>
+      <button class="admin-tab" data-atab="fairplay">🛡️ Fair Play</button>
     </div>
 
     <div class="admin-pane" data-apane="overview">
-      <div id="admin-stats" class="profile-stats"></div>
-      <p class="muted">Everything for UNO Adda, in one place. Coins are free play money.</p>
+      <div id="admin-stats" class="stat-grid"></div>
+      <div id="admin-chart"></div>
+      <h4 class="profile-h">🕘 Recent activity</h4>
+      <div id="admin-feed"></div>
     </div>
 
     <div class="admin-pane hidden" data-apane="users">
@@ -509,6 +1229,19 @@
       <div id="admin-history"></div>
     </div>
 
+    <div class="admin-pane hidden" data-apane="announce">
+      <p class="muted">ঘোষণা প্রকাশ করলে সব প্লেয়ারের ফোনে পুশ যাবে, আর গেম খুললেই পুরো স্ক্রিনে পপআপ আসবে — যতবার রিফ্রেশ করবে ততবার, যতক্ষণ ঘোষণা চালু আছে।</p>
+      <p id="adm-announce-state" class="muted">—</p>
+      <label class="field"><span class="field-label">শিরোনাম</span>
+        <input id="adm-a-title" type="text" maxlength="80" placeholder="e.g. 🏆 আজ রাত ৯টায় বড় টুর্নামেন্ট!">
+      </label>
+      <label class="field"><span class="field-label">বার্তা</span>
+        <textarea id="adm-a-body" rows="3" maxlength="500" placeholder="সবাইকে জানাতে চান এমন ঘোষণা…"></textarea>
+      </label>
+      <button id="btn-adm-announce" class="btn primary big">📣 ঘোষণা পাঠান</button>
+      <button id="btn-adm-announce-stop" class="btn danger big">ঘোষণা বন্ধ করুন</button>
+    </div>
+
     <div class="admin-pane hidden" data-apane="board">
       <div id="admin-board"></div>
       <button id="btn-adm-board-reset" class="btn danger">Reset leaderboard</button>
@@ -528,10 +1261,53 @@
         <textarea id="adm-s-about" rows="6" maxlength="4000"></textarea>
       </label>
       <button id="btn-adm-settings-save" class="btn primary">Save settings</button>
+      <h4 class="profile-h">🎟️ Promo codes</h4>
+      <label class="field"><span class="field-label">Code</span>
+        <input id="adm-p-code" type="text" maxlength="16" placeholder="e.g. EID2026" autocomplete="off">
+      </label>
+      <label class="field"><span class="field-label">Coins per redeem</span>
+        <input id="adm-p-amount" type="number" min="1" max="100000" placeholder="100">
+      </label>
+      <label class="field"><span class="field-label">Max uses</span>
+        <input id="adm-p-uses" type="number" min="1" max="100000" placeholder="100">
+      </label>
+      <label class="field"><span class="field-label">Expires in (days)</span>
+        <input id="adm-p-days" type="number" min="0" max="3650" placeholder="30">
+      </label>
+      <button id="btn-adm-promo-create" class="btn primary">Create promo code</button>
+      <div id="admin-promos"></div>
     </div>
 
     <div class="admin-pane hidden" data-apane="audit">
       <div id="admin-audit"></div>
+    </div>
+
+    <div class="admin-pane hidden" data-apane="tournaments">
+      <label class="field"><span class="field-label">Tournament name</span>
+        <input id="adm-t-name" type="text" maxlength="40" placeholder="e.g. 🏆 Friday Cup" autocomplete="off">
+      </label>
+      <label class="field"><span class="field-label">Starts in (minutes from now)</span>
+        <input id="adm-t-mins" type="number" min="0" max="10080" placeholder="30">
+      </label>
+      <label class="field"><span class="field-label">Max players (4–64)</span>
+        <input id="adm-t-max" type="number" min="4" max="64" placeholder="8">
+      </label>
+      <label class="field"><span class="field-label">Entry stake (free coins, 0 = free entry)</span>
+        <input id="adm-t-stake" type="number" min="0" max="100000" placeholder="50">
+      </label>
+      <button id="btn-adm-tourney-create" class="btn primary">Create tournament</button>
+      <h4 class="profile-h">Tournaments</h4>
+      <div id="admin-tournaments"></div>
+    </div>
+
+    <div class="admin-pane hidden" data-apane="reports">
+      <p class="muted">প্লেয়ার রিপোর্ট — Dismiss করুন অথবা অভিযুক্তকে Mute করুন (চ্যাট/DM বন্ধ থাকবে)।</p>
+      <div id="admin-reports"></div>
+    </div>
+
+    <div class="admin-pane hidden" data-apane="fairplay">
+      <p class="muted">Fair-play flags — শুধু রিভিউয়ের জন্য, অটো-ব্যান নেই। Instant forfeit আর অসম্ভব দ্রুত অ্যাকশন এখানে জমা হয়।</p>
+      <div id="admin-fair"></div>
     </div>
 
     <div class="modal-actions">
@@ -540,20 +1316,376 @@
   </div>
 </div>
 
-<!-- leaderboard -->
+<!-- leaderboard (v5.26.3 board B: compact rows, one scroll region,
+     sticky column header, search/sort/paging, my-rank pinned BELOW
+     the scroll area so the last row stays fully visible) -->
 <div id="board-modal" class="modal hidden">
   <div class="modal-box">
+    <button id="btn-board-x" class="board-x" aria-label="বন্ধ করুন" title="বন্ধ করুন">✕</button>
     <h3>🏆 Leaderboard</h3>
-    <div id="board-rows"></div>
+    <div class="board-tabs">
+      <button class="board-tab active" data-btab="all">সর্বকালের</button>
+      <button class="board-tab" data-btab="weekly">📅 এই সপ্তাহ</button>
+      <button class="board-tab" data-btab="elo">🎯 ELO</button>
+    </div>
+    <div class="board-tools">
+      <input id="board-search" type="search" placeholder="🔍 নাম খুঁজুন…" aria-label="নাম খুঁজুন" autocomplete="off">
+      <select id="board-sort" aria-label="সাজান">
+        <option value="coins">🪙 কয়েন</option>
+        <option value="wins">🏆 জয়</option>
+      </select>
+    </div>
+    <div id="board-podium"></div>
+    <div class="board-colhead" id="board-colhead" aria-hidden="true">
+      <span class="board-colhead-rank">র‍্যাঙ্ক</span>
+      <span class="board-colhead-player">খেলোয়াড়</span>
+      <span class="board-colhead-wins">জয়</span>
+      <span class="board-colhead-coins">কয়েন</span>
+    </div>
+    <div id="board-scroll">
+      <div id="board-rows"></div>
+      <div id="board-weekly" class="hidden"></div>
+      <div id="board-elo" class="hidden"></div>
+    </div>
+    <div id="board-myrow-label" class="board-myrow-label hidden">আপনার র‍্যাঙ্ক</div>
+    <div id="board-myrow" class="hidden"></div>
     <button id="btn-board-close" class="btn">Close</button>
+  </div>
+</div>
+
+<!-- player profile (Fix 1: tap any player anywhere) -->
+<div id="player-modal" class="modal hidden">
+  <div class="modal-box player-box">
+    <div id="player-cover" class="profile-cover cover-0"></div>
+    <div id="player-photo" class="profile-photo av av0"></div>
+    <h3 id="player-name" class="player-name">—</h3>
+    <p id="player-chips" class="player-chips"></p>
+    <p id="player-bio" class="profile-bio muted"></p>
+    <div id="player-sheru" class="sheru-hero"></div>
+    <div id="player-stats" class="profile-stats"></div>
+    <p id="player-clan" class="profile-clan muted"></p>
+    <div id="player-actions" class="player-actions"></div>
+    <button id="btn-player-close" class="btn">Close</button>
+  </div>
+</div>
+
+<!-- daily missions -->
+<div id="missions-modal" class="modal hidden">
+  <div class="modal-box">
+    <h3>🎯 আজকের মিশন</h3>
+    <p class="muted">প্রতিদিন নতুন ৩টা মিশন — শেষ করলেই কয়েন! রাত ১২টায় (ঢাকা) রিসেট হয়।</p>
+    <div id="missions-list"></div>
+    <h4 class="profile-h">📅 সাপ্তাহিক মিশন (বড় লক্ষ্য)</h4>
+    <p class="muted">সপ্তাহজুড়ে ৫টা বড় লক্ষ্য — সবগুলো শেষ করলে বাড়তি বোনাস!</p>
+    <div id="weekly-missions-list"><p class="muted">Loading…</p></div>
+    <div class="modal-actions">
+      <button id="btn-missions-close" class="btn primary">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- daily spin -->
+<div id="spin-modal" class="modal hidden">
+  <div class="modal-box spin-box">
+    <h3>🎡 ডেইলি স্পিন</h3>
+    <p class="muted">প্রতিদিন ১টা ফ্রি স্পিন — জ্যাকপট 500 পর্যন্ত!</p>
+    <div class="wheel-wrap">
+      <div class="wheel-pointer">▼</div>
+      <div id="wheel" class="wheel"></div>
+    </div>
+    <p id="spin-result" class="spin-result"></p>
+    <button id="btn-do-spin" class="btn primary big">🎡 Spin করুন</button>
+    <div class="modal-actions">
+      <button id="btn-spin-close" class="btn">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- weekly lucky draw -->
+<div id="lucky-modal" class="modal hidden">
+  <div class="modal-box">
+    <h3>🎟️ Weekly Lucky Draw</h3>
+    <p class="muted">প্রতিটা শেষ করা গেম = ১টা টিকিট। প্রতি সোমবার ড্র — পুরস্কার 500 / 300 / 200 কয়েন!</p>
+    <p id="lucky-mine" class="lucky-mine"></p>
+    <h4 class="profile-h">গত সপ্তাহের বিজয়ীরা</h4>
+    <div id="lucky-winners"></div>
+    <div class="modal-actions">
+      <button id="btn-lucky-close" class="btn primary">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- coin gifting -->
+<div id="gift-modal" class="modal hidden">
+  <div class="modal-box">
+    <h3>🎁 কয়েন গিফট</h3>
+    <p id="gift-to-line"></p>
+    <label class="field"><span class="field-label">পরিমাণ (আজ বাকি লিমিট: <span id="gift-remaining">500</span>)</span>
+      <input id="in-gift-amount" type="number" min="1" max="500" inputmode="numeric" placeholder="e.g. 100">
+    </label>
+    <button id="btn-gift-send" class="btn primary big">🎁 পাঠান</button>
+    <h4 class="profile-h">সাম্প্রতিক গিফট</h4>
+    <div id="gift-history"></div>
+    <div class="modal-actions">
+      <button id="btn-gift-close" class="btn">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- tournaments (Build 3) -->
+<div id="tourney-modal" class="modal hidden">
+  <div class="modal-box">
+    <h3>🏆 টুর্নামেন্ট</h3>
+    <p class="muted">নকআউট ব্র্যাকেট — ম্যাচ জিতলেই পরের রাউন্ড, চ্যাম্পিয়ন পায় পুরো পট! এন্ট্রি ফি ফ্রি কয়েন।</p>
+    <div id="tourney-list"></div>
+    <div id="tourney-detail" class="hidden"></div>
+    <div class="modal-actions">
+      <button id="btn-tourney-close" class="btn primary">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- clans (Build 3) -->
+<div id="clan-modal" class="modal hidden">
+  <div class="modal-box">
+    <h3>🏰 ক্ল্যান</h3>
+    <div id="clan-mine"></div>
+    <div id="clan-extra"></div>
+    <div id="clan-create-box">
+      <h4 class="profile-h">নতুন ক্ল্যান বানান</h4>
+      <div class="join-row big">
+        <input id="in-clan-name" type="text" maxlength="24" placeholder="ক্ল্যানের নাম" autocomplete="off">
+        <input id="in-clan-tag" type="text" maxlength="5" placeholder="TAG" autocomplete="off" style="max-width:90px">
+        <button id="btn-clan-create" class="btn primary">Create</button>
+      </div>
+    </div>
+    <h4 class="profile-h">🔎 ক্ল্যান খুঁজুন</h4>
+    <div class="join-row big">
+      <input id="in-clan-search" type="text" maxlength="24" placeholder="নাম বা TAG" autocomplete="off">
+      <input id="in-clan-district" type="text" maxlength="30" placeholder="জেলা" autocomplete="off">
+      <button id="btn-clan-search" class="btn primary">খুঁজুন</button>
+    </div>
+    <div class="join-row big">
+      <input id="in-clan-lang" type="text" maxlength="20" placeholder="ভাষা (যেমন: বাংলা)" autocomplete="off">
+      <input id="in-clan-level" type="number" min="1" max="10" placeholder="কমপক্ষে লেভেল" style="max-width:130px">
+      <button id="btn-clan-joinlink" class="btn">🔗 লিংক কোডে যোগ দিন</button>
+    </div>
+    <div class="join-row big">
+      <input id="in-clan-link-code" type="text" maxlength="6" placeholder="আমন্ত্রণ কোড" autocomplete="off">
+    </div>
+    <div id="clan-search-results"></div>
+    <h4 class="profile-h">🏆 ক্ল্যান লিডারবোর্ড (মোট জয়)</h4>
+    <div id="clan-top"></div>
+    <div class="modal-actions">
+      <button id="btn-clan-close" class="btn primary">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- global chat (Build 3) -->
+<div id="gchat-modal" class="modal hidden">
+  <div class="modal-box">
+    <h3>💬 গ্লোবাল চ্যাট</h3>
+    <p class="muted">সবার জন্য লবি চ্যাট। VIP ছাড়া স্লো-মোড: ৫ সেকেন্ডে ১টা মেসেজ।</p>
+    <div id="gchat-msgs" class="chatlog"></div>
+    <div class="join-row big">
+      <input id="in-gchat" type="text" maxlength="300" placeholder="মেসেজ লিখুন…" autocomplete="off">
+      <button id="btn-gchat-send" class="btn primary">Send</button>
+    </div>
+    <div class="modal-actions">
+      <button id="btn-gchat-close" class="btn">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- direct messages (Build 3) -->
+<div id="dm-modal" class="modal hidden">
+  <div class="modal-box">
+    <h3>✉️ মেসেজ</h3>
+    <div id="dm-threads"></div>
+    <div id="dm-thread" class="hidden">
+      <button id="btn-dm-back" class="btn small">‹ সব মেসেজ</button>
+      <h4 id="dm-with" class="profile-h"></h4>
+      <div id="dm-msgs" class="chatlog"></div>
+      <div class="join-row big">
+        <input id="in-dm" type="text" maxlength="300" placeholder="মেসেজ লিখুন…" autocomplete="off">
+        <button id="btn-dm-send" class="btn primary">Send</button>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button id="btn-dm-close" class="btn primary">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- report a player (Build 3) -->
+<div id="report-modal" class="modal hidden">
+  <div class="modal-box">
+    <h3>🚩 রিপোর্ট</h3>
+    <p id="report-target-line"></p>
+    <label class="field"><span class="field-label">কারণ</span>
+      <select id="in-report-reason">
+        <option value="cheating">🎲 Cheating / প্রতারণা</option>
+        <option value="abuse">🤬 Abuse / গালাগালি</option>
+        <option value="spam">📢 Spam</option>
+        <option value="afk">💤 AFK / খেলা ছেড়ে যাওয়া</option>
+        <option value="other">অন্যান্য</option>
+      </select>
+    </label>
+    <label class="field"><span class="field-label">বিস্তারিত (ঐচ্ছিক)</span>
+      <input id="in-report-detail" type="text" maxlength="200" placeholder="কী হয়েছিল…" autocomplete="off">
+    </label>
+    <div class="modal-actions">
+      <button id="btn-report-send" class="btn danger">🚩 রিপোর্ট পাঠান</button>
+      <button id="btn-report-close" class="btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- challenges & mini leagues (Feature-picks) -->
+<div id="challenges-modal" class="modal hidden">
+  <div class="modal-box">
+    <h3>⚔️ চ্যালেঞ্জ ও লিগ</h3>
+    <div id="challenge-stats"></div>
+    <h4 class="profile-h">📋 ওপেন চ্যালেঞ্জ বোর্ড</h4>
+    <div class="join-row big">
+      <input id="in-ch-stake" type="number" min="0" max="250" placeholder="স্টেক (0–250)" style="max-width:130px">
+      <input id="in-ch-note" type="text" maxlength="60" placeholder="নোট (ঐচ্ছিক)" autocomplete="off">
+      <button id="btn-ch-post" class="btn primary">পোস্ট করুন</button>
+    </div>
+    <div id="challenge-board-list"><p class="muted">Loading…</p></div>
+    <h4 class="profile-h">🏅 বন্ধুদের মিনি লিগ</h4>
+    <div class="join-row big">
+      <input id="in-league-name" type="text" maxlength="30" placeholder="নতুন লিগের নাম" autocomplete="off">
+      <button id="btn-league-create" class="btn primary">লিগ বানান</button>
+    </div>
+    <div class="join-row big">
+      <input id="in-league-code" type="text" maxlength="6" placeholder="লিগ কোড" autocomplete="off">
+      <button id="btn-league-join" class="btn">যোগ দিন</button>
+    </div>
+    <div id="league-list"><p class="muted">—</p></div>
+    <div class="modal-actions">
+      <button id="btn-challenges-close" class="btn primary">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- help centre (Feature-picks) -->
+<div id="help-modal" class="modal hidden">
+  <div class="modal-box help-box">
+    <h3>❓ হেল্প ও গাইড</h3>
+    <div class="join-row big">
+      <input id="in-help-search" type="text" maxlength="40" placeholder="হেল্পে খুঁজুন…" autocomplete="off">
+      <button id="btn-help-search" class="btn primary">খুঁজুন</button>
+    </div>
+    <div id="help-daily-tip" class="help-tip"></div>
+    <div id="help-tour-row"></div>
+    <div class="help-tabs">
+      <button class="help-tab active" data-htab="rules">📖 নিয়ম</button>
+      <button class="help-tab" data-htab="modes">🎮 মোড</button>
+      <button class="help-tab" data-htab="strategy">🧠 কৌশল</button>
+      <button class="help-tab" data-htab="glossary">📚 শব্দকোষ</button>
+      <button class="help-tab" data-htab="faq">💡 FAQ</button>
+      <button class="help-tab" data-htab="qa">💬 প্রশ্নোত্তর</button>
+      <button class="help-tab" data-htab="support">🎫 সাপোর্ট</button>
+    </div>
+    <div id="help-body"></div>
+    <div class="modal-actions">
+      <button id="btn-help-close" class="btn primary">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- generic in-app confirm (Feature-picks) -->
+<div id="confirm-modal" class="modal hidden">
+  <div class="modal-box">
+    <h3 id="confirm-title">নিশ্চিত করুন</h3>
+    <p id="confirm-body"></p>
+    <div class="modal-actions">
+      <button id="btn-confirm-no" class="btn">না</button>
+      <button id="btn-confirm-yes" class="btn primary">হ্যাঁ, নিশ্চিত</button>
+    </div>
+  </div>
+</div>
+
+<!-- live challenge popup (Feature-picks) -->
+<div id="challenge-pop" class="modal hidden">
+  <div class="modal-box">
+    <h3 id="challenge-pop-title">⚔️ চ্যালেঞ্জ এসেছে!</h3>
+    <p id="challenge-pop-body"></p>
+    <div class="modal-actions">
+      <button id="btn-chpop-decline" class="btn">এড়িয়ে যান</button>
+      <button id="btn-chpop-accept" class="btn primary">✅ গ্রহণ করুন — রুমে যান</button>
+    </div>
+  </div>
+</div>
+
+<!-- new-feature tour (Feature-picks) -->
+<div id="tour-modal" class="modal hidden">
+  <div class="modal-box">
+    <h3>🆕 নতুন ফিচার ট্যুর</h3>
+    <div id="tour-body"></div>
+    <div class="modal-actions">
+      <button id="btn-tour-close" class="btn primary">শুরু করুন</button>
+    </div>
+  </div>
+</div>
+
+<!-- install guide (shown when the browser gives no install prompt) -->
+<div id="install-guide" class="modal hidden">
+  <div class="modal-box">
+    <h3>📲 অ্যাপটি ইনস্টল করুন</h3>
+    <div class="install-guide-body">
+      <p><b>Android (Chrome):</b><br>ব্রাউজারের ⋮ মেনু → <b>'Install app'</b> / <b>'Add to Home screen'</b> চাপুন।</p>
+      <p><b>iPhone (Safari):</b><br>নিচের <b>Share</b> বোতাম → <b>'Add to Home Screen'</b> চাপুন।</p>
+      <p class="muted">ইনস্টল হলে গেমটি হোম স্ক্রিন থেকে এক ট্যাপে খুলবে — ব্রাউজার খোঁজা লাগবে না।</p>
+    </div>
+    <button id="btn-install-guide-close" class="btn primary">বুঝেছি</button>
   </div>
 </div>
 
 <div id="uno-pop" class="hidden" aria-hidden="true"><span class="uno-pop-word">UNO!</span><span class="uno-pop-name"></span></div>
 <div id="confetti" aria-hidden="true"></div>
 <div id="toasts"></div>
+
+<!-- v5.26.3 resume (P1): reconnecting banner (in-page WS drops) -->
+<div id="reconnect-banner" class="hidden">🔄 Reconnecting to your match…</div>
+
+<!-- v5.26.3 resume v2 (P5): opponent-reconnecting banner — a seat's
+     socket dropped and its grace window is running; text (name +
+     countdown) is painted by showOpponentReconnectBanner -->
+<div id="opponent-reconnect-banner" class="hidden"></div>
+
+<!-- v5.26.3 resume (P1): full-screen reconnecting overlay (boot / drop) -->
+<div id="resume-overlay" class="modal hidden">
+  <div class="modal-box">
+    <h3>🔄 Reconnecting to your match…</h3>
+    <p id="resume-overlay-text">আপনার ম্যাচে ফিরে যুক্ত হচ্ছি…</p>
+    <p id="resume-overlay-attempt" class="muted"></p>
+    <button id="btn-resume-overlay-home" class="btn big">🏠 Home</button>
+  </div>
+</div>
+
+<!-- v5.26.3 resume (P1): explicit outcome screen — never a blank home -->
+<div id="resume-outcome" class="modal hidden">
+  <div class="modal-box">
+    <h3 id="resume-outcome-title"></h3>
+    <p id="resume-outcome-text"></p>
+    <p id="resume-outcome-sub" class="muted"></p>
+    <div class="join-row big">
+      <button id="btn-outcome-watch" class="btn primary hidden">👀 Watch</button>
+      <button id="btn-outcome-retry" class="btn primary hidden">🔄 Try again</button>
+      <button id="btn-outcome-home" class="btn">🏠 Home</button>
+    </div>
+  </div>
+</div>
 <div id="voice-audios" class="hidden"></div>
 
+<script src="level-frames.js"></script>
+<script src="fx.js"></script>
+<script src="crash-telemetry.js"></script>
+<script src="degrade-guard.js"></script>
+<script src="sheru.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="UNO Adda — তোমার প্রিয় UNO গেম, এখন বাংলায়! বন্ধুদের সাথে আড্ডা দাও, কার্ড খেলো, আর জিতে নাও!">
+<title>UNO Adda — অ্যাপ ডাউনলোড করো</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", "Noto Sans Bengali", "SolaimanLipi", "Hind Siliguri", sans-serif;
+    background: linear-gradient(160deg, #1a1033 0%, #2d1b69 55%, #160a2e 100%);
+    color: #ffffff;
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 24px 18px 40px; text-align: center; }
+
+  /* UNO cards motif */
+  .cards { display: flex; justify-content: center; gap: 10px; margin: 8px 0 14px; }
+  .card {
+    width: 52px; height: 76px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 30px; font-weight: 800; color: #ffffff;
+    border: 3px solid #ffffff; box-shadow: 0 4px 12px rgba(0,0,0,.45);
+    transform: rotate(-6deg);
+  }
+  .card:nth-child(2) { transform: rotate(2deg) translateY(-4px); }
+  .card:nth-child(3) { transform: rotate(6deg); }
+  .card:nth-child(4) { transform: rotate(-2deg) translateY(-3px); }
+  .c-red { background: #e63329; }
+  .c-blue { background: #1e6fd9; }
+  .c-green { background: #1fae5f; }
+  .c-yellow { background: #f5b400; }
+
+  h1 {
+    font-size: 40px; font-weight: 900; letter-spacing: 1px;
+    background: linear-gradient(90deg, #ffcf3d, #ff5a5a, #4da3ff, #3ddc84);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .tagline { font-size: 18px; margin: 10px 0 20px; color: #e8e2ff; }
+
+  .dl-btn {
+    display: block; width: 100%; max-width: 420px; margin: 18px auto;
+    background: #ffd500; color: #1a1033;
+    font-size: 22px; font-weight: 800; text-decoration: none;
+    padding: 16px 20px; border-radius: 16px;
+    box-shadow: 0 6px 0 #c8a400, 0 10px 24px rgba(0,0,0,.45);
+  }
+  .dl-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #c8a400; }
+
+  .info { font-size: 15px; color: #cfc6f5; margin: 14px 0 6px; }
+  .info b { color: #ffffff; }
+  .note { font-size: 14px; color: #b9aee0; margin-bottom: 10px; }
+
+  .section { text-align: left; margin-top: 28px; }
+  .section h2 { font-size: 20px; margin-bottom: 12px; text-align: center; color: #ffd500; }
+  .steps { list-style: none; counter-reset: step; }
+  .steps li {
+    counter-increment: step;
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 12px; padding: 12px 14px 12px 52px;
+    margin-bottom: 10px; position: relative; font-size: 16px;
+  }
+  .steps li::before {
+    content: counter(step, bengali);
+    position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+    width: 30px; height: 30px; border-radius: 50%;
+    background: #ffd500; color: #1a1033; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; font-size: 16px;
+  }
+  .features { list-style: none; }
+  .features li {
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 12px; padding: 11px 14px;
+    margin-bottom: 8px; font-size: 16px;
+  }
+  .features li::before { content: "🎴 "; }
+
+  .play-web { margin-top: 28px; font-size: 16px; }
+  .play-web a { color: #ffd500; font-weight: 700; }
+  .footer { margin-top: 24px; font-size: 13px; color: #9d92c7; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="wrap">
+
+  <div class="cards" aria-hidden="true">
+    <div class="card c-red">১</div>
+    <div class="card c-blue">২</div>
+    <div class="card c-green">৩</div>
+    <div class="card c-yellow">৪</div>
+  </div>
+
+  <h1>UNO Adda</h1>
+  <p class="tagline">তোমার প্রিয় UNO গেম — এখন বাংলায়! বন্ধুদের সাথে আড্ডা দাও, কার্ড খেলো, আর জিতে নাও!</p>
+
+  <a class="dl-btn" href="/UnoAdda.apk" download>⬇ অ্যাপ ডাউনলোড করো</a>
+
+  <p class="info">ভার্সন <b>৪.০</b> · সাইজ মাত্র <b>১৩৩ KB</b> · অ্যান্ড্রয়েড ফোনে চলে · <b>সম্পূর্ণ ফ্রি</b></p>
+  <p class="note">APK ফাইলটি শুধুমাত্র Android ফোনে চলবে।</p>
+
+  <section class="section" id="iphone-guide" hidden>
+    <h2>iPhone-এ অ্যাপের মতো রাখো</h2>
+    <p style="text-align:center; margin-bottom:12px;">iPhone-এ APK ইনস্টল হয় না। এর বদলে Safari দিয়ে হোম স্ক্রিনে রেখে দাও — অ্যাপের মতোই চলবে।</p>
+    <ol class="steps">
+      <li>Safari দিয়ে গেমটা খুলো (Safari সবচেয়ে নির্ভরযোগ্য)</li>
+      <li>নিচের Share (↑) বোতামটা চাপো</li>
+      <li>শেয়ার মেনুতে নিচে স্ক্রল করে “Add to Home Screen” চাপো, তারপর “Add” করো</li>
+    </ol>
+    <p style="text-align:center; margin-top:12px;">হোম স্ক্রিনে UNO Adda-র আইকন বসবে — ট্যাপ করলেই অ্যাপের মতো ফুলস্ক্রিনে খুলবে।</p>
+    <p class="play-web" style="text-align:center;"><a href="/">Safari দিয়ে গেম খুলো</a></p>
+  </section>
+
+  <section class="section" id="android-install">
+    <h2>কীভাবে ইনস্টল করবেন?</h2>
+    <ol class="steps">
+      <li>ডাউনলোড বোতামে ট্যাপ করো</li>
+      <li>&ldquo;Unknown Sources&rdquo; বা &ldquo;অজানা উৎস থেকে ইনস্টল&rdquo; অনুমতি দাও</li>
+      <li>APK ফাইলটি খুলে ইনস্টল করো</li>
+    </ol>
+  </section>
+
+  <section class="section">
+    <h2>গেমের মজা</h2>
+    <ul class="features">
+      <li>বন্ধুদের সাথে লাইভ ম্যাচ</li>
+      <li>বটের সাথে খেলা</li>
+      <li>Division মোড</li>
+      <li>লিডারবোর্ড</li>
+      <li>ফ্রি কয়েন</li>
+      <li>বাংলায় খেলা</li>
+    </ul>
+  </section>
+
+  <a class="dl-btn" href="/UnoAdda.apk" download>⬇ অ্যাপ ডাউনলোড করো</a>
+
+  <p class="play-web">ইনস্টল করতে চাও না? <a href="/">ব্রাউজারে খেলো</a></p>
+
+  <p class="footer" id="page-footer">UNO Adda · সম্পূর্ণ ফ্রি · অ্যান্ড্রয়েড</p>
+
+</main>
+<script>
+(function(){
+  try{
+    function isIOS(){var ua=navigator.userAgent||"";if(/iPhone|iPad|iPod/i.test(ua))return true;return navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1;}
+    if(!isIOS())return;
+    var g=document.getElementById("iphone-guide");
+    if(g)g.removeAttribute("hidden");
+    var btns=document.querySelectorAll(".dl-btn");
+    for(var i=0;i<btns.length;i++){btns[i].hidden=true;}
+    var a=document.getElementById("android-install");
+    if(a)a.hidden=true;
+    var info=document.querySelector(".info");
+    if(info)info.hidden=true;
+    var note=document.querySelector(".note");
+    if(note)note.hidden=true;
+    var f=document.getElementById("page-footer");
+    if(f)f.textContent="UNO Adda · সম্পূর্ণ ফ্রি";
+  }catch(e){}
+})();
+</script>
+</body>
+</html>

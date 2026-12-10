@@ -69,6 +69,15 @@ async function autoPlay(client, seconds, stats) {
   let acted = new Set();
   while (Date.now() - t0 < seconds * 1000) {
     const s = client.latest;
+    // Track whether the hand-card total EVER moved off its starting
+    // value: every play/draw changes the seat total by +/-1 (or more
+    // on a pending take), so a live game always deviates — unlike a
+    // single final snapshot, which can coincide back onto one magic
+    // number by chance (see the bot-game check below).
+    if (s && s.seats && stats.startTotal != null && !stats.totalChanged) {
+      const t = s.seats.reduce((n, x) => n + x.cardCount, 0);
+      if (t !== stats.startTotal) stats.totalChanged = true;
+    }
     if (s && s.game && s.room.status === 'playing') {
       const g = s.game;
       if (g.youMustPickColor) {
@@ -88,10 +97,9 @@ async function autoPlay(client, seconds, stats) {
             const card = g.yourHand.find(c => c.id === g.legalCardIds[0]);
             client.send({ type: 'play_card', cardId: card.id, callUno: true, chosenColor: 'green' });
             stats.plays++;
-          } else if (g.canChallenge && Math.random() < 0.5) {
-            client.send({ type: 'challenge' });
-            stats.plays++;
           } else {
+            // v5.26.8: +4 challenge removed — no challenge branch any
+            // more; with no legal card the only move is to draw.
             client.send({ type: 'draw_card' });
             stats.draws++;
           }
@@ -114,16 +122,26 @@ async function main() {
     // 2. Bot game (socket at /ws — the Worker assigns a fresh room object)
     const solo = new Client('Solo');
     await solo.open('/ws');
-    solo.send({ type: 'create_bot_game', name: 'Tester', botCount: 2, rules: { stacking: true, challenge: true, allWild: false } });
+    solo.send({ type: 'create_bot_game', name: 'Tester', botCount: 2, rules: { stacking: true, allWild: false } });
     const started = await solo.waitFor(s => s.room.status === 'playing' && s.game, 5000, 'bot game start');
     check('bot game starts with 3 seats', started.seats.length === 3, 'seats=' + started.seats.length);
-    check('player dealt 7 cards', started.game.yourHand.length === 7, 'hand=' + started.game.yourHand.length);
-    const stats = { plays: 0, draws: 0 };
+    // Flip-aware: an opening Draw Two flip deals seat 0 two extra cards (12).
+    check('player dealt 10 cards', started.game.yourHand.length === 10 || started.game.yourHand.length === 12, 'hand=' + started.game.yourHand.length);
+    const stats = { plays: 0, draws: 0, startTotal: started.seats.reduce((n, s) => n + s.cardCount, 0), totalChanged: false };
     await autoPlay(solo, 25, stats);
     const after = solo.latest;
-    const discardGrew = after.game && after.seats.reduce((n, s) => n + s.cardCount, 0) !== 21;
-    check('cards were played/drawn during bot game', stats.plays + stats.draws > 0 && discardGrew,
-      `plays=${stats.plays} draws=${stats.draws}`);
+    const finalTotal = after.seats ? after.seats.reduce((n, s) => n + s.cardCount, 0) : null;
+    // Was: `sum !== 21` on the final snapshot only. 21 is a stale
+    // magic number (3 seats x 7 cards, the old deal); the real start
+    // total is 30 (3 x 10). The full run failed with plays=7 draws=0
+    // on a HEALTHY game: bots' net outflow was exactly 2, so the
+    // final sum landed on 30-9=21 by coincidence (probe
+    // fix-probe-smoke.log: the sum random-walks 28-34 in 25s; game
+    // never null, no errors). The check now requires the total to
+    // have MOVED at least once during the game, which any play/draw
+    // guarantees — no single-value coincidence can fail it.
+    check('cards were played/drawn during bot game', stats.plays + stats.draws > 0 && stats.totalChanged,
+      `plays=${stats.plays} draws=${stats.draws} startTotal=${stats.startTotal} finalTotal=${finalTotal}`);
     check('no server errors in bot game', solo.errors.length === 0, solo.errors.join('; '));
     solo.close();
 
@@ -131,7 +149,7 @@ async function main() {
     const host = new Client('Host');
     const guest = new Client('Guest');
     await host.open('/ws');
-    host.send({ type: 'create_room', name: 'Host', mode: 'classic', rules: {} });
+    host.send({ type: 'create_room', name: 'Host', mode: 'classic', maxSeats: 2, rules: {} });
     const lobby = await host.waitFor(s => s.room.status === 'waiting', 4000, 'lobby');
     const code = lobby.room.code;
     check('room created with 6-letter code', /^[A-Z2-9]{6}$/.test(code), code);
@@ -148,7 +166,7 @@ async function main() {
     check('ready state syncs to host', true);
     host.send({ type: 'start_game' });
     const live = await guest.waitFor(s => s.room.status === 'playing' && s.game, 5000, 'room game start');
-    check('room game starts; guest has 7 cards', live.game.yourHand.length === 7);
+    check('room game starts; guest has 10 cards', live.game.yourHand.length === 10);
     const rstats = { plays: 0, draws: 0 };
     const errorsBefore = host.errors.length + guest.errors.length; // includes the intentional bad-code error above
     // Whoever's turn it is plays via their own client; drive both.

@@ -4,7 +4,7 @@
  * BASE_URL with MATCH_TIMEOUT_MS shrunk (run-local passes 6000).
  * Covers: same-pool pair matched into the SAME room with tickets and
  * the game auto-starts + a turn is played; strict pool isolation
- * (quick:20 vs quick:50, quick:20 vs wild) ending in match_timeout;
+ * (quick:50000 vs quick:100000, quick:50000 vs wild) ending in match_timeout;
  * a reserved seat cannot be claimed without its ticket; cancel /
  * disconnect frees the queue slot; /api/turn-credentials shape.
  */
@@ -52,7 +52,7 @@ async function signup(tag) {
 
 // A matchmaking-socket client: collects matched / timeout / errors.
 class MmClient {
-  constructor() { this.msgs = []; this.matched = null; this.timedOut = false; this.errors = []; }
+  constructor() { this.msgs = []; this.matched = null; this.timedOut = false; this.errors = []; this.pongs = 0; }
   open() {
     return new Promise((res, rej) => {
       this.ws = new WebSocket(WS_BASE + '/ws-match');
@@ -61,6 +61,7 @@ class MmClient {
         this.msgs.push(m);
         if (m.type === 'matched') this.matched = m;
         if (m.type === 'match_timeout') this.timedOut = true;
+        if (m.type === 'pong') this.pongs++;
         if (m.type === 'error') this.errors.push(m.message);
       });
       this.ws.on('open', res);
@@ -68,6 +69,7 @@ class MmClient {
     });
   }
   find(pool, token) { this.ws.send(JSON.stringify({ type: 'find_match', pool, session: token, avatar: 1 })); }
+  ping() { this.ws.send(JSON.stringify({ type: 'ping' })); }
   cancel() { this.ws.send(JSON.stringify({ type: 'cancel_queue' })); }
   close() { try { this.ws.close(); } catch { /* gone */ } }
   async waitFor(pred, timeoutMs, label) {
@@ -119,9 +121,9 @@ async function main() {
   // ------------------------------------------------ same pool -> matched, same room, game plays
   const mmA = new MmClient(); await mmA.open();
   const mmB = new MmClient(); await mmB.open();
-  mmA.find('quick:20', A.token);
+  mmA.find('quick:50000', A.token);
   await sleep(150);
-  mmB.find('quick:20', B.token);
+  mmB.find('quick:50000', B.token);
   await mmA.waitFor(c => c.matched, 5000, 'A matched');
   await mmB.waitFor(c => c.matched, 5000, 'B matched');
   check('mm: both players matched', !!mmA.matched && !!mmB.matched);
@@ -185,18 +187,18 @@ async function main() {
   const mmD = new MmClient(); await mmD.open();
   const mmE = new MmClient(); await mmE.open();
   const mmF = new MmClient(); await mmF.open();
-  mmC.find('quick:50', C.token);
-  mmD.find('quick:20', D.token);
-  mmE.find('quick:20', E.token); // same pool as D — wait, D and E WOULD match.
+  mmC.find('quick:100000', C.token);
+  mmD.find('quick:50000', D.token);
+  mmE.find('quick:50000', E.token); // same pool as D — wait, D and E WOULD match.
   mmF.find('wild', F.token);
-  // D and E are both quick:20, so they match each other — that is the
-  // control case. C (quick:50) and F (wild) must time out alone.
+  // D and E are both quick:50000, so they match each other — that is the
+  // control case. C (quick:100000) and F (wild) must time out alone.
   await mmD.waitFor(c => c.matched, 5000, 'D matched with E (control)');
   await mmE.waitFor(c => c.matched, 5000, 'E matched with D (control)');
   check('mm: control pair in the same pool matches', mmD.matched.code === mmE.matched.code);
-  await mmC.waitFor(c => c.timedOut, 12000, 'C times out in quick:50');
+  await mmC.waitFor(c => c.timedOut, 12000, 'C times out in quick:100000');
   await mmF.waitFor(c => c.timedOut, 12000, 'F times out in wild');
-  check('mm: quick:50 searcher never matched across pools', !mmC.matched && mmC.timedOut);
+  check('mm: quick:100000 searcher never matched across pools', !mmC.matched && mmC.timedOut);
   check('mm: wild searcher never matched with quick searchers', !mmF.matched && mmF.timedOut);
   mmC.close(); mmD.close(); mmE.close(); mmF.close();
 
@@ -205,17 +207,17 @@ async function main() {
   const I = await signup('MmI');
   const J = await signup('MmJ');
   const mmH = new MmClient(); await mmH.open();
-  mmH.find('quick:100', H.token);
+  mmH.find('quick:500000', H.token);
   await sleep(250);
   mmH.cancel();
   mmH.close(); // disconnect as well — double removal must be safe
   await sleep(250);
   const mmI = new MmClient(); await mmI.open();
-  mmI.find('quick:100', I.token);
+  mmI.find('quick:500000', I.token);
   await sleep(700);
   check('mm: a cancelled/disconnected entry never matches', !mmI.matched);
   const mmJ = new MmClient(); await mmJ.open();
-  mmJ.find('quick:100', J.token);
+  mmJ.find('quick:500000', J.token);
   await mmI.waitFor(c => c.matched, 5000, 'I matched with J');
   await mmJ.waitFor(c => c.matched, 5000, 'J matched with I');
   check('mm: the freed pool matches the next pair', mmI.matched.code === mmJ.matched.code);
@@ -227,6 +229,30 @@ async function main() {
   await sleep(500);
   check('mm: guests cannot queue', mmGuest.errors.some(e => /Log in/.test(e)), JSON.stringify(mmGuest.errors));
   mmGuest.close();
+
+  // ------------------------------------------------ ping -> exactly one pong, no state change
+  // (v5.26.3 mmws: the client heartbeat used to rely on the
+  // unknown-type error as liveness; a real pong replaces that.)
+  const mmP = new MmClient(); await mmP.open();
+  mmP.ping();
+  await mmP.waitFor(c => c.pongs >= 1, 3000, 'pong arrives');
+  await sleep(500); // a second reply (or an error) would have arrived by now
+  check('mm: ping gets exactly one pong', mmP.pongs === 1, JSON.stringify(mmP.msgs));
+  check('mm: ping gets no error', mmP.errors.length === 0, JSON.stringify(mmP.errors));
+  check('mm: ping causes no queue/match traffic', !mmP.matched && !mmP.timedOut, JSON.stringify(mmP.msgs));
+  // Unknown types still get the error — the pong path must not swallow them.
+  mmP.ws.send(JSON.stringify({ type: 'bogus_nope' }));
+  await sleep(500);
+  check('mm: unknown type still gets the error', mmP.errors.some(e => /Unknown message: bogus_nope/.test(e)), JSON.stringify(mmP.errors));
+  check('mm: unknown type gets no pong', mmP.pongs === 1, JSON.stringify(mmP.msgs));
+  // State proof: the pinging socket was never queued — a lone searcher
+  // in quick:50000 must time out instead of matching with it.
+  const PP = await signup('MmPing2');
+  const mmQ = new MmClient(); await mmQ.open();
+  mmQ.find('quick:50000', PP.token);
+  await mmQ.waitFor(c => c.timedOut, 12000, 'lone searcher times out after ping');
+  check('mm: ping did not queue the socket (lone searcher times out)', !mmQ.matched && mmQ.timedOut);
+  mmP.close(); mmQ.close();
 
   console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`);
   process.exit(failures === 0 ? 0 : 1);

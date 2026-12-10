@@ -49,8 +49,14 @@ function request(method, path, body, token) {
 
 async function signup(phone, name) {
   const res = await request('POST', '/api/auth/signup', { phone, password: 'secret1', name });
-  if (res.status !== 200) throw new Error('signup failed for ' + phone + ': ' + JSON.stringify(res.body));
-  return { phone, token: res.body.token, profile: res.body.profile };
+  if (res.status === 200) return { phone, token: res.body.token, profile: res.body.profile };
+  // Suite-order tolerant: test/accounts.js bootstraps the ADMIN_PHONE
+  // account first (it needs the admin route for top-ups since client
+  // credits were removed by WALLET-SECURITY-1) — log in instead of
+  // failing on the duplicate-signup 409.
+  const li = await request('POST', '/api/auth/login', { phone, password: 'secret1' });
+  if (li.status === 200) return { phone, token: li.body.token, profile: li.body.profile };
+  throw new Error('signup failed for ' + phone + ': ' + JSON.stringify(res.body));
 }
 async function login(phone, password) {
   return request('POST', '/api/auth/login', { phone, password });
@@ -151,9 +157,16 @@ async function main() {
   const unreadU2 = await request('GET', '/api/notifications/unread-count', null, u2.token);
   check('notify: unread count for broadcast-only user is 1', unreadU2.body.count === 1, 'count=' + unreadU2.body.count);
   const bcId = inboxU3.body.notifications.find(n => n.title === 'Hello all').id;
+  // Measure the drop, not an absolute 1: after 20:00 Dhaka the list
+  // fetch above may also have dropped the daily mission reminder
+  // into u3's inbox (feature-picks), which is a legitimate extra
+  // unread row this test is not about.
+  const unreadBefore = await request('GET', '/api/notifications/unread-count', null, u3.token);
   await request('POST', '/api/notifications/read', { id: bcId }, u3.token);
   const unreadU3 = await request('GET', '/api/notifications/unread-count', null, u3.token);
-  check('notify: marking one read drops the count to 1 (direct remains)', unreadU3.body.count === 1, 'count=' + unreadU3.body.count);
+  check('notify: marking one read drops the count by exactly 1 (the rest remain)',
+    unreadU3.body.count === unreadBefore.body.count - 1,
+    'count=' + unreadU3.body.count + ' before=' + unreadBefore.body.count);
   await request('POST', '/api/notifications/read', { all: true }, u3.token);
   const unreadU3b = await request('GET', '/api/notifications/unread-count', null, u3.token);
   check('notify: read-all clears the count', unreadU3b.body.count === 0);
@@ -162,16 +175,19 @@ async function main() {
 
   // ------------------------------------------------ coins math
   const adj = await request('POST', '/api/admin/users/adjust-coins', { phone: u2.phone, amount: 50 }, admin.token);
-  check('coins: adjust +50 -> 550', adj.body.coins === 550, 'coins=' + adj.body.coins);
-  const adjNeg = await request('POST', '/api/admin/users/adjust-coins', { phone: u2.phone, amount: -10000 }, admin.token);
+  check('coins: adjust +50 -> 1,000,050', adj.body.coins === 1000050, 'coins=' + adj.body.coins);
+  const adjNeg = await request('POST', '/api/admin/users/adjust-coins', { phone: u2.phone, amount: -2000000 }, admin.token);
   check('coins: adjust floors at 0', adjNeg.body.coins === 0);
   const grant = await request('POST', '/api/admin/users/grant-all', { amount: 10 }, admin.token);
   check('coins: grant-all affects everyone', grant.body.affected >= 4, 'affected=' + grant.body.affected);
   const meU3 = await request('GET', '/api/auth/me', null, u3.token);
-  check('coins: grant-all landed (+10)', meU3.body.coins === 510, 'coins=' + meU3.body.coins);
+  check('coins: grant-all landed (+10)', meU3.body.coins === 1000010, 'coins=' + meU3.body.coins);
 
   // ------------------------------------------------ leaderboard control
-  await request('POST', '/api/leaderboard', { name: 'BoardTest', avatar: 1, wins: 5, coinsWon: 100 });
+  // v5.26.3 (heartbeat B5): a name-only post records a zero-counter row
+  // that boardList() hides, so the row is staged via a signed-up user.
+  const boardU = await signup('01755555555', 'BoardTest');
+  await request('POST', '/api/leaderboard', { playerId: boardU.profile.playerId, name: 'BoardTest', avatar: 1, wins: 5, coinsWon: 100 });
   const board = await request('GET', '/api/admin/leaderboard', null, admin.token);
   check('board: admin list sees the entry', board.body.entries.some(e => e.name === 'BoardTest'));
   await request('POST', '/api/admin/leaderboard/remove', { name: 'BoardTest' }, admin.token);
@@ -180,7 +196,7 @@ async function main() {
 
   // ------------------------------------------------ room registry + admin close
   const roomClient = new Client(); await roomClient.open('/ws');
-  roomClient.send({ type: 'create_room', name: 'UserFour', session: u4.token, avatar: 0, mode: 'classic', maxSeats: 4, rules: { stacking: true, challenge: true, allWild: false } });
+  roomClient.send({ type: 'create_room', name: 'UserFour', session: u4.token, avatar: 0, mode: 'classic', maxSeats: 4, rules: { stacking: true, allWild: false } });
   await roomClient.waitFor(c => c.latest && c.latest.room.status === 'waiting', 5000, 'u4 room created');
   const roomCode = roomClient.latest.room.code;
   await sleep(400); // registry event is fire-and-forget

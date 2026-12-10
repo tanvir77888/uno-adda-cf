@@ -1,0 +1,36 @@
+/* v5.26.10 — card 3D flip (visual-wow demo scene 2, owner-approved
+   2026-11-28 05:04). The played card tumbles a full turn in the air
+   (rotateY 0 → 180 → 360) while it flies to the discard pile.
+   Compositor-only: transform/opacity ONLY — no filter, no
+   backdrop-filter, no width/height/top/left, no box-shadow, no
+   background-position. Wired by the integration agent (<link> in
+   index.html); this file is never loaded by the other v5.26.10
+   worktrees. */
+
+/* The flying clone's wrapper (added by flyCard when opts.flip is
+   set, i.e. only for the played-card flight out of cfFlyPlay).
+   Perspective here applies to the inner card, so the fallback spin
+   reads as a real 3D tumble; the WAAPI flight carries its own
+   perspective(800px) in the keyframes, so this never changes it. */
+.vw-flip-wrap { perspective: 800px; }
+
+/* Fallback path (no Element.animate): the inner card spins a full
+   turn on its own axis while the wrapper translates along the
+   flight path. Same 500ms as the WAAPI flight, so the clone is
+   removed exactly when the spin ends. */
+.vw-flip-spin { animation: vw-flip-spin 500ms ease-in-out; }
+
+@keyframes vw-flip-spin {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(360deg); }
+}
+
+/* F10 degrade kill-switch (mirrors v5.26.9 commit 530cf93 and the
+ * .played-in rule in style.css:612): stage 3 stills the fallback
+ * spin. Same shared mechanism (degrade-guard.js sets
+ * html.uno-degraded-N + window.__unoDegradeStage) — no second one.
+ * The WAAPI flight itself is already gated by the cfDegraded() check
+ * in cfFlyPlay, so on a degraded client no flip clone exists at all;
+ * this rule stills the CSS fallback path if one ever renders. The
+ * card keeps its flight transform, so nothing is left hidden. */
+html.uno-degraded-3 .vw-flip-spin { animation: none !important; }

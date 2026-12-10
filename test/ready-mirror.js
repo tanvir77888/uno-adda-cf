@@ -57,7 +57,7 @@ class Client {
 async function main() {
   // ------------------------------------------------ room 1: happy path
   const host = new Client(); await host.open('/ws');
-  host.send({ type: 'create_room', name: 'Host', avatar: 0, mode: 'classic', maxSeats: 4, rules: { stacking: true, challenge: true, allWild: false } });
+  host.send({ type: 'create_room', name: 'Host', avatar: 0, mode: 'classic', maxSeats: 2, rules: { stacking: true, challenge: true, allWild: false } });
   const lobby = await host.waitFor(s => s.room.status === 'waiting' && s.seats.length === 1, 5000, 'host lobby');
   const code = lobby.room.code;
   const hostSeat = lobby.seats.find(s => s.isYou);
@@ -90,7 +90,7 @@ async function main() {
 
   // ------------------------------------------------ room 2: un-ready blocks again
   const h2 = new Client(); await h2.open('/ws');
-  h2.send({ type: 'create_room', name: 'Host2', avatar: 0, mode: 'classic', maxSeats: 4, rules: { stacking: true, challenge: true, allWild: false } });
+  h2.send({ type: 'create_room', name: 'Host2', avatar: 0, mode: 'classic', maxSeats: 2, rules: { stacking: true, challenge: true, allWild: false } });
   const lobby2 = await h2.waitFor(s => s.room.status === 'waiting' && s.seats.length === 1, 5000, 'host2 lobby');
   const code2 = lobby2.room.code;
   const g2 = new Client(); await g2.open('/ws/' + code2);

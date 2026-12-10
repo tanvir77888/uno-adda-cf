@@ -37,6 +37,13 @@ class Client {
   close() { try { this.ws.close(); } catch { /* gone */ } }
 }
 
+function neverOfferedChallenge(states) {
+  // v5.26.8: the +4 challenge is removed — no server state may ever
+  // offer it to the human. (The canChallenge field itself may also
+  // disappear from the view; undefined is fine.)
+  return states.every(s => !s.game || s.game.canChallenge !== true);
+}
+
 function botActionsIn(states, mySeatId) {
   let n = 0;
   for (const s of states) {
@@ -49,7 +56,7 @@ function botActionsIn(states, mySeatId) {
 
 async function main() {
   const c = new Client(); await c.open('/ws');
-  c.send({ type: 'create_bot_game', name: 'InlineTester', avatar: 0, botCount: 3, rules: { stacking: true, challenge: true, allWild: false } });
+  c.send({ type: 'create_bot_game', name: 'InlineTester', avatar: 0, botCount: 3, rules: { stacking: true, challenge: false, allWild: false } }); // v5.26.8: +4 challenge removed
 
   // Wait until the game is playing and it is the human's turn (if a
   // bot opened, the inline chain at create must already have run).
@@ -65,6 +72,7 @@ async function main() {
   if (!mine) { // round already ended — the chain ran the whole table
     check('inline: bot actions happened purely inline at open', botActionsIn(c.states, c.latest.you.seatId) >= 2,
       'botActions=' + botActionsIn(c.states, c.latest.you.seatId));
+    check('inline: no state ever offered a +4 challenge (removed v5.26.8)', neverOfferedChallenge(c.states));
     console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`);
     process.exit(failures === 0 ? 0 : 1);
   }
@@ -109,6 +117,7 @@ async function main() {
   check('inline: at least 2 bot actions complete after the human plays', botActs >= 2, 'botActions=' + botActs);
   check('inline: turn returns to the human purely inline', returned);
   check('inline: it all happened fast (< 4s, think time is 60s)', Date.now() - t1 < 4000);
+  check('inline: no state ever offered a +4 challenge (removed v5.26.8)', neverOfferedChallenge(c.states));
   console.log('  (opening bot actions before the human moved: ' + openingBotActions + ')');
   c.close();
   console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`);

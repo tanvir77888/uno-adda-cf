@@ -5,7 +5,7 @@
  * BASE_URL (default http://127.0.0.1:8787). Covers the full account
  * contract:
  *   signup validation + success -> /me -> duplicate signup 409 ->
- *   login wrong password 401 -> login ok -> daily gift (+200, then 409) ->
+ *   login wrong password 401 -> login ok -> daily gift (+200,000, then 409) ->
  *   wallet adjust (clamps, insufficient rejected) -> photo upload rules ->
  *   name change -> stats/match increments + clamps -> rescue rules ->
  *   WS: a bot game created WITH a session carries the account name +
@@ -106,7 +106,7 @@ async function main() {
     check('signup succeeds', r.status === 200 && !!r.body.token, 'status=' + r.status);
     const token = r.body.token;
     const prof = r.body.profile || {};
-    check('profile shape (id from 1001, 500 coins)', prof.playerId >= 1001 && prof.phone === PHONE1 && prof.name === 'Acct Tester' && prof.coins === 500 && prof.matches === 0 && prof.wins === 0 && prof.coinsWon === 0 && prof.photo === null,
+    check('profile shape (id from 1001, 1,000,000 coins)', prof.playerId >= 1001 && prof.phone === PHONE1 && prof.name === 'Acct Tester' && prof.coins === 1000000 && prof.matches === 0 && prof.wins === 0 && prof.coinsWon === 0 && prof.photo === null,
       JSON.stringify(prof));
 
     // ---------------------------------------------------------- /me
@@ -131,21 +131,72 @@ async function main() {
 
     // ---------------------------------------------------------- gift (once per Dhaka day)
     r = await request('POST', '/api/wallet/gift', {}, loginToken);
-    check('daily gift grants +200', r.status === 200 && r.body.coins === 700, JSON.stringify(r.body));
+    check('daily gift grants +200,000', r.status === 200 && r.body.coins === 1200000, JSON.stringify(r.body));
     r = await request('POST', '/api/wallet/gift', {}, loginToken);
     check('second gift the same day is 409', r.status === 409, 'status=' + r.status);
 
     // ---------------------------------------------------------- adjust
-    r = await request('POST', '/api/wallet/adjust', { amount: -250, reason: 'stake' }, loginToken);
-    check('adjust -250 ok', r.status === 200 && r.body.coins === 450, JSON.stringify(r.body));
-    r = await request('POST', '/api/wallet/adjust', { amount: -250, reason: 'stake' }, loginToken);
-    check('adjust -250 ok again', r.status === 200 && r.body.coins === 200, JSON.stringify(r.body));
-    r = await request('POST', '/api/wallet/adjust', { amount: -250, reason: 'stake' }, loginToken);
-    check('adjust -250 rejected when balance < 250', r.status === 400, 'status=' + r.status);
+    // The in-game admin (ADMIN_PHONE, test env 01711111111) — funds
+    // the clamp account below via the admin route (the client
+    // endpoint cannot credit any more). Logs in, or signs the admin
+    // phone up if this suite runs before test/admin.js.
+    let adminToken = null;
+    {
+      const lr = await request('POST', '/api/auth/login', { phone: '01711111111', password: 'secret1' });
+      if (lr.status === 200) adminToken = lr.body.token;
+      else {
+        const sr = await request('POST', '/api/auth/signup', { phone: '01711111111', password: 'secret1', name: 'AdminBoss' });
+        if (sr.status !== 200) throw new Error('admin login/signup failed: ' + JSON.stringify(sr.body));
+        adminToken = sr.body.token;
+      }
+    }
+    r = await request('POST', '/api/wallet/adjust', { amount: -600000, reason: 'stake' }, loginToken);
+    check('adjust -600,000 ok', r.status === 200 && r.body.coins === 600000, JSON.stringify(r.body));
+    r = await request('POST', '/api/wallet/adjust', { amount: -600000, reason: 'stake' }, loginToken);
+    check('adjust -600,000 ok again', r.status === 200 && r.body.coins === 0, JSON.stringify(r.body));
+    r = await request('POST', '/api/wallet/adjust', { amount: -600000, reason: 'stake' }, loginToken);
+    check('adjust rejected when the balance cannot cover it', r.status === 400, 'status=' + r.status);
+    // v5.22 security: /api/wallet/adjust is debits-only — a client
+    // credit is rejected and the balance is unchanged.
     r = await request('POST', '/api/wallet/adjust', { amount: 5000, reason: 'pot' }, loginToken);
-    check('adjust credit clamped to +1000', r.status === 200 && r.body.coins === 1200, JSON.stringify(r.body));
+    check('adjust credit of 5000 is rejected (debits-only)', r.status === 400, 'status=' + r.status);
     r = await request('POST', '/api/wallet/adjust', { amount: -999, reason: 'stake' }, loginToken);
-    check('adjust debit clamped to -250', r.status === 200 && r.body.coins === 950, JSON.stringify(r.body));
+    check('adjust debit of -999 is rejected at a zero balance', r.status === 400, 'status=' + r.status);
+    // The debit clamp is at -2B (v5.22 stake rail: a 100M tier with
+    // 12-seat pots needs pot-scale debits; abuse-sized amounts must
+    // not pass). Pinned on a throwaway account funded via the admin
+    // route — the client endpoint cannot credit any more.
+    const bigPhone = '017' + String(Date.now()).slice(-8);
+    const bigSignup = await request('POST', '/api/auth/signup', { phone: bigPhone, password: 'secret1', name: 'Clamp Carl' });
+    const bigToken = bigSignup.body.token;
+    const bigFund = await request('POST', '/api/admin/users/adjust-coins', { phone: bigPhone, amount: 2100000000 }, adminToken);
+    check('admin top-up funds the clamp account to 2.101B', bigFund.status === 200 && bigFund.body.coins === 2101000000, JSON.stringify(bigFund.body));
+    r = await request('POST', '/api/wallet/adjust', { amount: -2000000000, reason: 'stake' }, bigToken);
+    check('adjust debit of -2,000,000,000 lands in full (clamp boundary)', r.status === 200 && r.body.coins === 101000000, JSON.stringify(r.body));
+    r = await request('POST', '/api/wallet/adjust', { amount: -2000000001, reason: 'stake' }, bigToken);
+    check('adjust debit beyond the -2B clamp is rejected', r.status === 400, 'status=' + r.status);
+
+    // ---------------------------------------------------------- shop REMOVED (v5.26.7)
+    // Balance here is 0 (1,000,000 + 200,000 gift - 600,000 - 600,000;
+    // the +5,000 credit is rejected now — debits-only). Every shop
+    // route answers 410 Gone; the attempts must spend nothing.
+    r = await request('GET', '/api/shop');
+    check('shop-absent: list without a token is still 401', r.status === 401, 'status=' + r.status);
+    r = await request('GET', '/api/shop', null, loginToken);
+    check('shop-absent: catalog is 410 shop_removed', r.status === 410 && r.body && r.body.error === 'shop_removed', 'status=' + r.status + ' ' + JSON.stringify(r.body));
+    r = await request('POST', '/api/shop/buy', { itemKey: 'gift_box' }, loginToken);
+    check('shop-absent: buy is 410 shop_removed (no coins taken)', r.status === 410 && r.body && r.body.error === 'shop_removed', 'status=' + r.status + ' ' + JSON.stringify(r.body));
+    r = await request('POST', '/api/shop/buy', { itemKey: 'no_such_item' }, loginToken);
+    check('shop-absent: buy of an unknown item is 410 too (not 404)', r.status === 410, 'status=' + r.status);
+    r = await request('POST', '/api/shop/equip', { itemKey: 'frame_gold' }, loginToken);
+    check('shop-absent: equip is 410 shop_removed', r.status === 410 && r.body && r.body.error === 'shop_removed', 'status=' + r.status);
+    r = await request('GET', '/api/shop/mine', null, loginToken);
+    check('shop-absent: /mine is 410 shop_removed', r.status === 410, 'status=' + r.status);
+    r = await request('POST', '/api/shop/admin/save', { key: 'frame_gold', name: 'x', price: 1, validity: 'permanent' }, loginToken);
+    check('shop-absent: admin save as a game user is 410 (not 403)', r.status === 410, 'status=' + r.status);
+    r = await request('GET', '/api/auth/me', null, loginToken);
+    check('shop-absent: the 410 attempts left the balance untouched', r.status === 200 && r.body.coins === 0, 'coins=' + (r.body && r.body.coins));
+    check('shop-absent: /me serves equipped {}', r.status === 200 && r.body.equipped && Object.keys(r.body.equipped).length === 0, JSON.stringify(r.body && r.body.equipped));
 
     // ---------------------------------------------------------- photo rules
     r = await request('POST', '/api/auth/photo', { photo: PNG }, loginToken);
@@ -164,10 +215,14 @@ async function main() {
     check('name change rejects 1-char', r.status === 400, 'status=' + r.status);
 
     // ---------------------------------------------------------- stats
+    // v5.22 security: /api/stats/match is read-only — a forged
+    // won/coinsWon changes nothing; the totals come only from the
+    // server-side match-history settlement (still 0 here: no game
+    // played yet).
     r = await request('POST', '/api/stats/match', { won: true, coinsWon: 300 }, loginToken);
-    check('stats: first match recorded', r.status === 200 && r.body.matches === 1 && r.body.wins === 1 && r.body.coinsWon === 300, JSON.stringify(r.body));
+    check('stats: a forged win changes nothing (read-only)', r.status === 200 && r.body.matches === 0 && r.body.wins === 0 && r.body.coinsWon === 0, JSON.stringify(r.body));
     r = await request('POST', '/api/stats/match', { won: false, coinsWon: 5000 }, loginToken);
-    check('stats: loss + coinsWon clamped to +1000', r.status === 200 && r.body.matches === 2 && r.body.wins === 1 && r.body.coinsWon === 1300, JSON.stringify(r.body));
+    check('stats: a forged loss changes nothing (read-only)', r.status === 200 && r.body.matches === 0 && r.body.wins === 0 && r.body.coinsWon === 0, JSON.stringify(r.body));
 
     // ---------------------------------------------------------- WS with a session
     const c = new Client();
@@ -301,17 +356,17 @@ async function main() {
     const token2 = r.body.token;
     r = await request('POST', '/api/wallet/rescue', {}, token2);
     check('rescue refused before the gift is claimed', r.status === 409, 'status=' + r.status);
-    r = await request('POST', '/api/wallet/adjust', { amount: -250, reason: 'stake' }, token2);
-    r = await request('POST', '/api/wallet/adjust', { amount: -250, reason: 'stake' }, token2);
+    r = await request('POST', '/api/wallet/adjust', { amount: -500000, reason: 'stake' }, token2);
+    r = await request('POST', '/api/wallet/adjust', { amount: -500000, reason: 'stake' }, token2);
     check('second account drained to 0', r.status === 200 && r.body.coins === 0, JSON.stringify(r.body));
     r = await request('POST', '/api/wallet/rescue', {}, token2);
     check('rescue still refused (gift not claimed yet)', r.status === 409, 'status=' + r.status);
     r = await request('POST', '/api/wallet/gift', {}, token2);
-    check('second account gift +200', r.status === 200 && r.body.coins === 200, JSON.stringify(r.body));
-    r = await request('POST', '/api/wallet/adjust', { amount: -200, reason: 'stake' }, token2);
+    check('second account gift +200,000', r.status === 200 && r.body.coins === 200000, JSON.stringify(r.body));
+    r = await request('POST', '/api/wallet/adjust', { amount: -200000, reason: 'stake' }, token2);
     check('second account back to 0', r.status === 200 && r.body.coins === 0, JSON.stringify(r.body));
     r = await request('POST', '/api/wallet/rescue', {}, token2);
-    check('rescue grants +100 when broke after gift', r.status === 200 && r.body.coins === 100, JSON.stringify(r.body));
+    check('rescue grants +1,000,000 when under 500,000 after gift', r.status === 200 && r.body.coins === 1000000, JSON.stringify(r.body));
     r = await request('POST', '/api/wallet/rescue', {}, token2);
     check('rescue is once a day', r.status === 409, 'status=' + r.status);
 

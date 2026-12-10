@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0906">
+<meta name="admin-build" content="admin-3">
+<title>UNO Adda — অ্যাডমিন কমান্ড</title>
+<link rel="stylesheet" href="/admin/admin.css?v=5">
+</head>
+<body>
+
+<!-- ======================= AUTH (setup / login) ======================= -->
+<div id="auth-view" class="auth-wrap" hidden>
+  <div class="auth-card">
+    <div class="auth-logo">🏦</div>
+    <h1>UNO Adda অ্যাডমিন</h1>
+    <p class="auth-sub">গোল্ডেন ভল্ট প্যানেল</p>
+    <p class="muted admin-version-line"></p>
+
+    <form id="setup-form" hidden>
+      <p class="auth-note">প্রথমবার চলছে — নিজের সিকিউরিটি পাস তৈরি করুন। এই পাস দিয়েই পরে লগইন হবে। পাসটা মনে রাখুন, এটা কোথাও দেখানো হবে না।</p>
+      <label>নতুন সিকিউরিটি পাস (কমপক্ষে ৮ অক্ষর)
+        <input type="password" id="setup-pass" autocomplete="new-password" required minlength="8">
+      </label>
+      <label>আবার লিখুন
+        <input type="password" id="setup-pass2" autocomplete="new-password" required minlength="8">
+      </label>
+      <button type="submit" class="btn primary big">সিকিউরিটি পাস তৈরি করুন</button>
+    </form>
+
+    <form id="login-form" hidden>
+      <label>সিকিউরিটি পাস
+        <input type="password" id="login-pass" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="btn primary big">লগইন করুন</button>
+    </form>
+
+    <p id="auth-error" class="error" hidden></p>
+  </div>
+</div>
+
+<!-- ======================= APP SHELL ======================= -->
+<div id="app-view" hidden>
+  <header class="topbar">
+    <button id="btn-back" class="btn ghost small back-btn" hidden>← ফিরুন</button>
+    <div class="topbar-titles">
+      <div class="topbar-title">🏦 UNO Adda <span>অ্যাডমিন কমান্ড</span></div>
+      <div class="crumb" id="page-crumb">ড্যাশবোর্ড</div>
+    </div>
+    <button id="btn-logout" class="btn ghost small">লগআউট</button>
+  </header>
+
+  <div class="layout">
+    <nav class="sidenav" id="sidenav">
+      <button data-nav="dashboard" class="nav-item active">📊 ড্যাশবোর্ড</button>
+      <button data-nav="players" class="nav-item">👥 প্লেয়ার</button>
+      <button data-nav="moderation" class="nav-item">🛡️ মডারেশন</button>
+      <button data-nav="announce" class="nav-item">📣 ঘোষণা</button>
+      <button data-nav="events" class="nav-item">🎉 ইভেন্ট ও সিজন</button>
+      <button data-nav="game" class="nav-item">🎮 গেম নিয়ন্ত্রণ</button>
+      <button data-nav="system" class="nav-item">⚙️ সিস্টেম</button>
+    </nav>
+
+    <main class="content">
+
+      <!-- ========== DASHBOARD ========== -->
+      <section class="page" id="page-dashboard">
+        <h2>লাইভ ড্যাশবোর্ড</h2>
+        <div class="stat-grid" id="dash-stats"></div>
+        <div class="card" id="dash-season"></div>
+        <div class="card" id="dash-pending"></div>
+        <div class="menu">
+          <button class="menu-row" data-go="reports"><span class="mr-ic">📈</span><span class="mr-tx">রিপোর্ট ও চার্ট</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="signups"><span class="mr-ic">🆕</span><span class="mr-tx">নতুন সাইনআপ</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="gainers"><span class="mr-ic">🔥</span><span class="mr-tx">টপ কয়েন গেইনার (নজরদারি)</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="matches"><span class="mr-ic">🕘</span><span class="mr-tx">সাম্প্রতিক ম্যাচ লগ</span><span class="mr-ch">›</span></button>
+        </div>
+        <button class="btn" id="dash-refresh">🔄 আবার লোড করুন</button>
+        <p class="muted admin-version-line"></p>
+      </section>
+
+      <!-- ========== REPORTS & CHARTS ========== -->
+      <section class="page" id="page-reports" hidden>
+        <h2>রিপোর্ট ও চার্ট</h2>
+        <div class="stat-grid" id="rep-totals"></div>
+        <div class="card"><h3>🎮 দিনে ম্যাচ সংখ্যা (১৪ দিন)</h3><div id="chart-matches" class="chart"></div></div>
+        <div class="card"><h3>👥 প্লেয়ার বাড়ার গতি (মোট, ১৪ দিন)</h3><div id="chart-growth" class="chart"></div></div>
+        <div class="card"><h3>🪙 ম্যাচ থেকে কয়েন প্রবাহ (১৪ দিন)</h3><div id="chart-flow" class="chart"></div><p class="muted">সোনালি = জিতে নেওয়া, লাল = হেরে যাওয়া (ম্যাচ লগ থেকে)।</p></div>
+        <div class="card"><h3>📅 দিন অনুযায়ী হিসাব</h3><div id="rep-table" class="list"></div></div>
+      </section>
+
+      <!-- ========== RECENT SIGNUPS ========== -->
+      <section class="page" id="page-signups" hidden>
+        <h2>নতুন সাইনআপ</h2>
+        <div class="card" id="signup-count"></div>
+        <div id="signup-list" class="list"></div>
+      </section>
+
+      <!-- ========== TOP GAINERS ========== -->
+      <section class="page" id="page-gainers" hidden>
+        <h2>টপ কয়েন গেইনার</h2>
+        <p class="muted">অস্বাভাবিক হারে কয়েন বাড়ছে কিনা দেখার জন্য — কোনো সারিতে চাপ দিলে প্লেয়ারের পেজ খুলবে।</p>
+        <div class="card"><h3>⏱️ গত ২৪ ঘণ্টায় (ম্যাচ জয়)</h3><div id="gain-today" class="list"></div></div>
+        <div class="card"><h3>📅 এই সপ্তাহে</h3><div id="gain-week" class="list"></div></div>
+        <div class="card"><h3>🏆 সর্বকালের মোট আয়</h3><div id="gain-all" class="list"></div></div>
+      </section>
+
+      <!-- ========== GLOBAL MATCH LOG ========== -->
+      <section class="page" id="page-matches" hidden>
+        <h2>সাম্প্রতিক ম্যাচ লগ</h2>
+        <div id="match-list" class="list"></div>
+      </section>
+
+      <!-- ========== PLAYERS: LIST ========== -->
+      <section class="page" id="page-players" hidden>
+        <h2>প্লেয়ার তালিকা</h2>
+        <form id="player-search-form" class="row-form">
+          <input type="search" id="player-q" placeholder="নাম, ফোন বা প্লেয়ার আইডি লিখুন">
+          <button type="submit" class="btn primary">খুঁজুন</button>
+        </form>
+        <div id="player-list" class="list"></div>
+      </section>
+
+      <!-- ========== PLAYER: DETAIL ========== -->
+      <section class="page" id="page-player" hidden>
+        <h2 id="player-name">প্লেয়ার</h2>
+        <div class="card" id="player-info"></div>
+        <div class="menu">
+          <button class="menu-row" data-go="player-coins"><span class="mr-ic">🪙</span><span class="mr-tx">কয়েন দিন / কাটুন</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="player-warn"><span class="mr-ic">⚠️</span><span class="mr-tx">সতর্কবার্তা পাঠান</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="player-mute"><span class="mr-ic">🔇</span><span class="mr-tx">চ্যাট মিউট</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="player-tx"><span class="mr-ic">💸</span><span class="mr-tx">কয়েন লেনদেনের ইতিহাস</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="player-matches"><span class="mr-ic">🕘</span><span class="mr-tx">ম্যাচ ইতিহাস</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="player-note"><span class="mr-ic">📝</span><span class="mr-tx">অ্যাডমিন নোট (গোপন)</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="player-resetpw"><span class="mr-ic">🔑</span><span class="mr-tx">পাসওয়ার্ড রিসেট</span><span class="mr-ch">›</span></button>
+        </div>
+        <div class="card">
+          <h3>👑 VIP</h3>
+          <p class="muted" id="vip-state"></p>
+          <label class="switch-row"><span>অ্যাডমিন VIP</span><input type="checkbox" id="vip-toggle"></label>
+          <p class="muted">স্ট্যাট দিয়েও VIP হয় (১৫০ জয় বা ৩০ দিন লগইন) — সেটা আলাদা, এখানে শুধু অ্যাডমিনের দেওয়া VIP চালু/বন্ধ হয়।</p>
+        </div>
+        <div class="card danger-zone">
+          <h3>🚫 ব্যান</h3>
+          <p id="ban-state" class="muted"></p>
+          <button class="btn danger" id="btn-ban"></button>
+        </div>
+        <div class="card danger-zone">
+          <h3>🗑️ অ্যাকাউন্ট মুছুন</h3>
+          <p class="muted">অ্যাকাউন্ট পুরোপুরি মুছে যাবে — ফেরানো যাবে না।</p>
+          <button class="btn danger" id="btn-player-delete">অ্যাকাউন্ট মোছার পেজে যান</button>
+        </div>
+      </section>
+
+      <!-- ========== PLAYER: COINS ACTION ========== -->
+      <section class="page" id="page-player-coins" hidden>
+        <h2>কয়েন দিন / কাটুন</h2>
+        <div class="card">
+          <p class="muted" id="coins-player-line"></p>
+          <form id="coins-form">
+            <label>পরিমাণ (কাটতে চাইলে মাইনাস দিন, যেমন -200)
+              <input type="number" id="coins-amount" required>
+            </label>
+            <label>কারণ (বাধ্যতামূলক — লগে থাকবে)
+              <input type="text" id="coins-reason" maxlength="120" required placeholder="যেমন: ইভেন্ট পুরস্কার">
+            </label>
+            <button type="submit" class="btn primary big">কয়েন আপডেট করুন</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ========== PLAYER: WARN ACTION ========== -->
+      <section class="page" id="page-player-warn" hidden>
+        <h2>সতর্কবার্তা পাঠান</h2>
+        <div class="card">
+          <p class="muted" id="warn-player-line"></p>
+          <form id="warn-form">
+            <label>বার্তা
+              <input type="text" id="warn-message" maxlength="300" required placeholder="সতর্কবার্তার লেখা">
+            </label>
+            <button type="submit" class="btn primary big">সতর্কবার্তা পাঠান</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ========== PLAYER: MUTE ACTION ========== -->
+      <section class="page" id="page-player-mute" hidden>
+        <h2>চ্যাট মিউট</h2>
+        <div class="card">
+          <p class="muted" id="mute-state"></p>
+          <form id="mute-form">
+            <label>কত ঘণ্টা মিউট থাকবে
+              <input type="number" id="mute-hours" min="1" max="720" value="24" required>
+            </label>
+            <button type="submit" class="btn primary big">মিউট করুন</button>
+          </form>
+          <button class="btn" id="btn-unmute">মিউট তুলে দিন</button>
+        </div>
+      </section>
+
+      <!-- ========== PLAYER: NOTE ACTION ========== -->
+      <section class="page" id="page-player-note" hidden>
+        <h2>অ্যাডমিন নোট</h2>
+        <div class="card">
+          <p class="muted">এই নোট শুধু অ্যাডমিন প্যানেলেই দেখা যাবে — প্লেয়ার কখনো দেখতে পাবে না।</p>
+          <form id="note-form">
+            <label>নোট
+              <textarea id="note-text" maxlength="1000" rows="5"></textarea>
+            </label>
+            <button type="submit" class="btn primary big">নোট সেভ করুন</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ========== PLAYER: RESET PASSWORD ========== -->
+      <section class="page" id="page-player-resetpw" hidden>
+        <h2>পাসওয়ার্ড রিসেট</h2>
+        <div class="card">
+          <p class="muted" id="resetpw-line"></p>
+          <form id="resetpw-form">
+            <label>নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)
+              <input type="text" id="resetpw-new" minlength="6" required>
+            </label>
+            <button type="submit" class="btn primary big">পাসওয়ার্ড বদলান</button>
+          </form>
+          <p class="muted">বদলালে প্লেয়ারের সব লগইন সেশন বন্ধ হয়ে যাবে। নতুন পাসওয়ার্ডটি প্লেয়ারকে নিজে জানিয়ে দিন।</p>
+        </div>
+      </section>
+
+      <!-- ========== PLAYER: TRANSACTIONS ========== -->
+      <section class="page" id="page-player-tx" hidden>
+        <h2>কয়েন লেনদেনের ইতিহাস</h2>
+        <div class="card" id="tx-summary"></div>
+        <div id="tx-list" class="list"></div>
+        <p class="muted">নোট: গেমে একটাই কেন্দ্রীয় লেজার নেই — এই তালিকা ট্রান্সফার, প্রোমো রিডিম ও অ্যাডমিন অ্যাকশনের রেকর্ড মিলিয়ে তৈরি।</p>
+      </section>
+
+      <!-- ========== PLAYER: MATCH HISTORY ========== -->
+      <section class="page" id="page-player-matches" hidden>
+        <h2>ম্যাচ ইতিহাস</h2>
+        <div id="pm-list" class="list"></div>
+      </section>
+
+      <!-- ========== ANNOUNCEMENT ========== -->
+      <section class="page" id="page-announce" hidden>
+        <h2>ফুলস্ক্রিন ঘোষণা</h2>
+        <div class="card" id="announce-current"></div>
+        <div class="menu">
+          <button class="menu-row" data-go="announce-new"><span class="mr-ic">📣</span><span class="mr-tx">নতুন ঘোষণা প্রকাশ করুন</span><span class="mr-ch">›</span></button>
+        </div>
+        <button class="btn danger" id="btn-announce-stop">চলতি ঘোষণা বন্ধ করুন</button>
+      </section>
+
+      <section class="page" id="page-announce-new" hidden>
+        <h2>নতুন ঘোষণা</h2>
+        <div class="card">
+          <p class="muted">প্রকাশ করলেই সব প্লেয়ারের গেমে পুরো স্ক্রিনে দেখাবে এবং পুশ যাবে।</p>
+          <form id="announce-form">
+            <label>শিরোনাম
+              <input type="text" id="announce-title" maxlength="80" required>
+            </label>
+            <label>লেখা
+              <textarea id="announce-body" maxlength="500" rows="3" required></textarea>
+            </label>
+            <button type="submit" class="btn primary big">📣 প্রকাশ করুন</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ========== NOTIFICATIONS HUB ========== -->
+      <section class="page" id="page-notify" hidden>
+        <h2>নোটিফিকেশন</h2>
+        <div class="menu">
+          <button class="menu-row" data-go="notify-send"><span class="mr-ic">📤</span><span class="mr-tx">এখনই পাঠান</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="notify-schedule"><span class="mr-ic">⏰</span><span class="mr-tx">সময় ঠিক করে পাঠান (শিডিউল)</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="notify-list"><span class="mr-ic">📋</span><span class="mr-tx">শিডিউল করা ও পাঠানো তালিকা</span><span class="mr-ch">›</span></button>
+        </div>
+      </section>
+
+      <section class="page" id="page-notify-send" hidden>
+        <h2>এখনই নোটিফিকেশন পাঠান</h2>
+        <div class="card">
+          <form id="notify-form">
+            <label>শিরোনাম
+              <input type="text" id="notify-title" maxlength="80" required>
+            </label>
+            <label>লেখা
+              <textarea id="notify-body" maxlength="500" rows="2" required></textarea>
+            </label>
+            <label>ছবির লিংক (যদি থাকে)
+              <input type="url" id="notify-image" placeholder="https://...">
+            </label>
+            <label>কাদের কাছে যাবে
+              <select id="notify-segment"></select>
+            </label>
+            <button type="submit" class="btn primary big">পাঠান</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="page" id="page-notify-schedule" hidden>
+        <h2>শিডিউল করুন</h2>
+        <div class="card">
+          <form id="schedule-form">
+            <label>শিরোনাম
+              <input type="text" id="sched-title" maxlength="80" required>
+            </label>
+            <label>লেখা
+              <textarea id="sched-body" maxlength="500" rows="2" required></textarea>
+            </label>
+            <label>ছবির লিংক (যদি থাকে)
+              <input type="url" id="sched-image" placeholder="https://...">
+            </label>
+            <label>কাদের কাছে যাবে
+              <select id="sched-segment"></select>
+            </label>
+            <label>পাঠানোর সময়
+              <input type="datetime-local" id="sched-at" required>
+            </label>
+            <button type="submit" class="btn primary big">শিডিউল করুন</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="page" id="page-notify-list" hidden>
+        <h2>শিডিউল করা ও পাঠানো</h2>
+        <div id="scheduled-list" class="list"></div>
+      </section>
+
+      <section class="page" id="page-notify-detail" hidden>
+        <h2>নোটিফিকেশন বিস্তারিত</h2>
+        <div class="card" id="notify-detail-body"></div>
+        <button class="btn danger" id="notify-cancel-btn" hidden>শিডিউল বাতিল করুন</button>
+      </section>
+
+      <!-- ========== EVENTS & SEASONS HUB ========== -->
+      <section class="page" id="page-events" hidden>
+        <h2>ইভেন্ট ও সিজন</h2>
+        <div class="menu">
+          <button class="menu-row" data-go="switches"><span class="mr-ic">🎛️</span><span class="mr-tx">ফেস্টিভ্যাল টেবিল ও লিমিটেড মোড সুইচ</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="event-list"><span class="mr-ic">🎉</span><span class="mr-tx">অ্যাডমিন ইভেন্ট</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="division"><span class="mr-ic">🏆</span><span class="mr-tx">ডিভিশন সিজন</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="ranked"><span class="mr-ic">🥇</span><span class="mr-tx">র‍্যাংকড সিজন</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="tournaments"><span class="mr-ic">🏟️</span><span class="mr-tx">টুর্নামেন্ট</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="board"><span class="mr-ic">📋</span><span class="mr-tx">লিডারবোর্ড নিয়ন্ত্রণ</span><span class="mr-ch">›</span></button>
+        </div>
+      </section>
+
+      <section class="page" id="page-switches" hidden>
+        <h2>ফেস্টিভ্যাল ও লিমিটেড সুইচ</h2>
+        <div class="card">
+          <label class="switch-row">
+            <span>ফেস্টিভ্যাল টেবিল</span>
+            <input type="checkbox" id="switch-festival">
+          </label>
+          <label class="switch-row">
+            <span>লিমিটেড মোড</span>
+            <input type="checkbox" id="switch-limited">
+          </label>
+          <p class="muted">সুইচগুলো গেম সরাসরি পড়ে — চালু করলেই গেমে কার্যকর হয়।</p>
+        </div>
+      </section>
+
+      <section class="page" id="page-event-list" hidden>
+        <h2>অ্যাডমিন ইভেন্ট</h2>
+        <button class="btn primary" data-go="event-new">＋ নতুন ইভেন্ট তৈরি করুন</button>
+        <div id="event-list" class="list"></div>
+      </section>
+
+      <section class="page" id="page-event-new" hidden>
+        <h2>নতুন ইভেন্ট</h2>
+        <div class="card">
+          <form id="event-form">
+            <label>ইভেন্টের নাম
+              <input type="text" id="event-name" maxlength="60" required>
+            </label>
+            <label>ধরন
+              <select id="event-kind">
+                <option value="festival">ফেস্টিভ্যাল</option>
+                <option value="limited">লিমিটেড মোড</option>
+                <option value="custom">অন্যান্য</option>
+              </select>
+            </label>
+            <label>নোট
+              <input type="text" id="event-note" maxlength="300">
+            </label>
+            <label>শুরু
+              <input type="datetime-local" id="event-start">
+            </label>
+            <label>শেষ
+              <input type="datetime-local" id="event-end">
+            </label>
+            <button type="submit" class="btn primary big">ইভেন্ট তৈরি করুন</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="page" id="page-event-detail" hidden>
+        <h2>ইভেন্ট বিস্তারিত</h2>
+        <div class="card" id="event-detail-body"></div>
+        <div class="btn-row">
+          <button class="btn" id="event-toggle-btn"></button>
+          <button class="btn danger" id="event-delete-btn">ইভেন্ট মুছুন</button>
+        </div>
+      </section>
+
+      <section class="page" id="page-division" hidden>
+        <h2>ডিভিশন সিজন</h2>
+        <div class="card" id="division-info"></div>
+        <div class="menu">
+          <button class="menu-row" data-go="standings"><span class="mr-ic">📊</span><span class="mr-tx">পুরো স্ট্যান্ডিং দেখুন</span><span class="mr-ch">›</span></button>
+        </div>
+        <div class="card danger-zone">
+          <h3>সিজন শেষ + পুরস্কার</h3>
+          <p class="muted">সিজন শেষ হলে র‍্যাংক অনুযায়ী পুরস্কার অটো দেওয়া হবে, সবাই Division 9 থেকে নতুন সিজন শুরু করবে।</p>
+          <button class="btn danger" id="btn-division-end">এখনই সিজন শেষ করে পুরস্কার পাঠান</button>
+        </div>
+      </section>
+
+      <section class="page" id="page-standings" hidden>
+        <h2>ডিভিশন স্ট্যান্ডিং</h2>
+        <div id="standings-list" class="list"></div>
+      </section>
+
+      <section class="page" id="page-ranked" hidden>
+        <h2>র‍্যাংকড সিজন</h2>
+        <div class="card" id="ranked-info"></div>
+        <div class="card danger-zone">
+          <h3>রিসেট</h3>
+          <p class="muted">চলতি মাসের র‍্যাংকড পয়েন্ট আর্কাইভ করে শূন্য থেকে শুরু হবে; টায়ার পুরস্কার আবার দাবি করা যাবে।</p>
+          <button class="btn danger" id="btn-ranked-reset">র‍্যাংকড সিজন রিসেট করুন</button>
+        </div>
+      </section>
+
+      <section class="page" id="page-tournaments" hidden>
+        <h2>টুর্নামেন্ট</h2>
+        <button class="btn primary" data-go="tournament-new">＋ নতুন টুর্নামেন্ট তৈরি করুন</button>
+        <div id="tournament-list" class="list"></div>
+      </section>
+
+      <section class="page" id="page-tournament-new" hidden>
+        <h2>নতুন টুর্নামেন্ট</h2>
+        <div class="card">
+          <form id="tourney-form">
+            <label>নাম
+              <input type="text" id="tourney-name" maxlength="40" required>
+            </label>
+            <label>শুরুর সময়
+              <input type="datetime-local" id="tourney-start" required>
+            </label>
+            <label>সর্বোচ্চ প্লেয়ার (৪–৬৪)
+              <input type="number" id="tourney-max" min="4" max="64" value="8" required>
+            </label>
+            <label>এন্ট্রি স্টেক (কয়েন, ০ = ফ্রি)
+              <input type="number" id="tourney-stake" min="0" value="0" required>
+            </label>
+            <button type="submit" class="btn primary big">টুর্নামেন্ট তৈরি করুন</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="page" id="page-tournament" hidden>
+        <h2>টুর্নামেন্ট বিস্তারিত</h2>
+        <div class="card" id="tourney-body"></div>
+        <div class="card"><h3>এন্ট্রি</h3><div id="tourney-entries" class="list"></div></div>
+        <div class="card"><h3>ব্র্যাকেট ম্যাচ</h3><div id="tourney-matches" class="list"></div></div>
+        <div class="btn-row">
+          <button class="btn primary" id="tourney-start-btn">▶ এখনই শুরু করুন</button>
+          <button class="btn danger" id="tourney-cancel-btn">টুর্নামেন্ট বাতিল করুন</button>
+        </div>
+      </section>
+
+      <section class="page" id="page-board" hidden>
+        <h2>লিডারবোর্ড নিয়ন্ত্রণ</h2>
+        <div class="card"><h3>🏆 সর্বকালের বোর্ড</h3><div id="board-alltime" class="list"></div></div>
+        <div class="card"><h3>📅 সাপ্তাহিক বোর্ড</h3><p class="muted" id="board-week-label"></p><div id="board-weekly" class="list"></div></div>
+        <div class="card danger-zone">
+          <h3>বোর্ড রিসেট</h3>
+          <p class="muted">সর্বকালের বোর্ডের সব সারি মুছে যাবে — ফেরানো যাবে না।</p>
+          <button class="btn danger" id="btn-board-reset">পুরো বোর্ড রিসেট করুন</button>
+        </div>
+      </section>
+
+      <!-- ========== GAME CONTROL HUB ========== -->
+      <section class="page" id="page-game" hidden>
+        <h2>গেম নিয়ন্ত্রণ</h2>
+        <div class="menu">
+          <button class="menu-row" data-go="rooms"><span class="mr-ic">🚪</span><span class="mr-tx">লাইভ রুম মনিটর</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="stakes"><span class="mr-ic">💰</span><span class="mr-tx">স্টেক ও টেবিল সেটিংস</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="promo"><span class="mr-ic">🎟️</span><span class="mr-tx">প্রোমো কোড</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="grant"><span class="mr-ic">🎁</span><span class="mr-tx">সবাইকে কয়েন দিন</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="deduct"><span class="mr-ic">✂️</span><span class="mr-tx">সবার থেকে একসাথে কয়েন কাটুন</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="lucky"><span class="mr-ic">🍀</span><span class="mr-tx">সাপ্তাহিক লাকি ড্র</span><span class="mr-ch">›</span></button>
+        </div>
+      </section>
+
+      <section class="page" id="page-rooms" hidden>
+        <h2>লাইভ রুম মনিটর</h2>
+        <div id="room-list" class="list"></div>
+        <button class="btn" id="rooms-refresh">🔄 আবার লোড করুন</button>
+      </section>
+
+      <section class="page" id="page-room" hidden>
+        <h2>রুম বিস্তারিত</h2>
+        <div class="card" id="room-body"></div>
+        <button class="btn danger" id="room-close-btn">রুম বন্ধ করুন</button>
+      </section>
+
+      <section class="page" id="page-stakes" hidden>
+        <h2>স্টেক ও টেবিল সেটিংস</h2>
+        <div class="card">
+          <p class="muted">প্রতিটা লাইনে একটা করে স্টেক ধাপ লিখুন (ছোট থেকে বড় নিজে থেকেই সাজিয়ে নেওয়া হবে)। সেভ করলেই গেমের ম্যাচমেকিং নতুন ধাপ ব্যবহার করবে।</p>
+          <form id="stakes-form">
+            <textarea id="stakes-input" rows="7"></textarea>
+            <button type="submit" class="btn primary big">স্টেক সেভ করুন</button>
+          </form>
+          <p class="muted">ডিফল্ট: <span id="stakes-defaults"></span></p>
+        </div>
+      </section>
+
+      <section class="page" id="page-promo" hidden>
+        <h2>প্রোমো কোড</h2>
+        <button class="btn primary" data-go="promo-new">＋ নতুন কোড তৈরি করুন</button>
+        <div id="promo-list" class="list"></div>
+        <p class="muted">প্লেয়াররা গেমের প্রোফাইলে কোড বসিয়ে কয়েন নিতে পারে।</p>
+      </section>
+
+      <section class="page" id="page-promo-new" hidden>
+        <h2>নতুন প্রোমো কোড</h2>
+        <div class="card">
+          <form id="promo-form">
+            <label>কোড (৪–১৬ অক্ষর: A–Z, 0–9, -, _)
+              <input type="text" id="promo-code" maxlength="16" required placeholder="যেমন EID2026">
+            </label>
+            <label>কয়েনের পরিমাণ
+              <input type="number" id="promo-amount" min="1" required>
+            </label>
+            <label>সর্বোচ্চ কতজন ব্যবহার করতে পারবে
+              <input type="number" id="promo-max" min="1" value="100" required>
+            </label>
+            <label>মেয়াদ (দিন, ০ = আজই শেষ)
+              <input type="number" id="promo-days" min="0" value="30" required>
+            </label>
+            <button type="submit" class="btn primary big">কোড তৈরি করুন</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="page" id="page-promo-detail" hidden>
+        <h2>প্রোমো কোড বিস্তারিত</h2>
+        <div class="card" id="promo-body"></div>
+        <button class="btn danger" id="promo-deactivate-btn">কোড বন্ধ করুন</button>
+      </section>
+
+      <section class="page" id="page-grant" hidden>
+        <h2>সবাইকে কয়েন দিন</h2>
+        <div class="card">
+          <p class="muted">সব প্লেয়ারের ব্যালেন্সে একসঙ্গে কয়েন যোগ হবে। কারণ লগে থাকবে।</p>
+          <form id="grant-form">
+            <label>জনপ্রতি কয়েন
+              <input type="number" id="grant-amount" min="1" required>
+            </label>
+            <label>কারণ (বাধ্যতামূলক)
+              <input type="text" id="grant-reason" maxlength="120" required placeholder="যেমন: ঈদ উপহার">
+            </label>
+            <button type="submit" class="btn primary big">সবাইকে পাঠান</button>
+          </form>
+          <p id="grant-result" class="muted"></p>
+        </div>
+      </section>
+
+      <section class="page" id="page-deduct" hidden>
+        <h2>সবার থেকে একসাথে কয়েন কাটুন</h2>
+        <div class="card danger-zone">
+          <p class="muted">সব প্লেয়ারের ব্যালেন্স থেকে একসঙ্গে কয়েন কাটা হবে। যার ব্যালেন্স কাটার পরিমাণের চেয়ে কম, তার ব্যালেন্স শূন্য হবে — কখনো মাইনাস হবে না। কারণ লগে থাকবে।</p>
+          <form id="deduct-form">
+            <label>জনপ্রতি কয়েন
+              <input type="number" id="deduct-amount" min="1" required>
+            </label>
+            <label>কারণ (বাধ্যতামূলক)
+              <input type="text" id="deduct-reason" maxlength="120" required placeholder="যেমন: ভুল করে দেওয়া কয়েন ফেরত">
+            </label>
+            <button type="submit" class="btn danger big">সবার থেকে কাটুন</button>
+          </form>
+          <p id="deduct-result" class="muted"></p>
+        </div>
+      </section>
+
+      <section class="page" id="page-lucky" hidden>
+        <h2>সাপ্তাহিক লাকি ড্র</h2>
+        <div class="card">
+          <p class="muted">এই সপ্তাহের লাকি ড্র এখনই চালিয়ে দিন — বিজয়ীদের কয়েন ও নোটিফিকেশন অটো যাবে। এক সপ্তাহে একবারই ড্র হয়।</p>
+          <button class="btn primary big" id="btn-lucky-run">🍀 এখনই ড্র করুন</button>
+          <div id="lucky-result" class="list"></div>
+        </div>
+      </section>
+
+      <!-- ========== MODERATION HUB ========== -->
+      <section class="page" id="page-moderation" hidden>
+        <h2>মডারেশন</h2>
+        <div class="menu">
+          <button class="menu-row" data-go="reports-queue"><span class="mr-ic">🚩</span><span class="mr-tx">ফেয়ার-প্লে রিপোর্ট</span><span class="mr-badge" id="mod-reports-badge" hidden></span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="flags"><span class="mr-ic">🤖</span><span class="mr-tx">অটো ফেয়ার-প্লে ফ্ল্যাগ</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="chat"><span class="mr-ic">💬</span><span class="mr-tx">গ্লোবাল চ্যাট</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="clans"><span class="mr-ic">🛡️</span><span class="mr-tx">ক্ল্যান ব্যবস্থাপনা</span><span class="mr-ch">›</span></button>
+        </div>
+      </section>
+
+      <section class="page" id="page-reports-queue" hidden>
+        <h2>ফেয়ার-প্লে রিপোর্ট</h2>
+        <div id="report-list" class="list"></div>
+      </section>
+
+      <section class="page" id="page-report" hidden>
+        <h2>রিপোর্ট বিস্তারিত</h2>
+        <div class="card" id="report-body"></div>
+        <div class="menu" id="report-actions">
+          <button class="menu-row" id="report-warn-btn"><span class="mr-ic">⚠️</span><span class="mr-tx">অভিযুক্তকে সতর্ক করুন</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="report-mute"><span class="mr-ic">🔇</span><span class="mr-tx">অভিযুক্তকে মিউট করুন</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" id="report-ban-btn"><span class="mr-ic">🚫</span><span class="mr-tx">অভিযুক্তকে ব্যান করুন</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" id="report-dismiss-btn"><span class="mr-ic">🗑️</span><span class="mr-tx">রিপোর্ট খারিজ করুন</span><span class="mr-ch">›</span></button>
+        </div>
+      </section>
+
+      <section class="page" id="page-report-mute" hidden>
+        <h2>অভিযুক্তকে মিউট করুন</h2>
+        <div class="card">
+          <form id="report-mute-form">
+            <label>কত ঘণ্টা
+              <input type="number" id="report-mute-hours" min="1" max="720" value="24" required>
+            </label>
+            <button type="submit" class="btn primary big">মিউট করে রিপোর্ট বন্ধ করুন</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="page" id="page-flags" hidden>
+        <h2>অটো ফেয়ার-প্লে ফ্ল্যাগ</h2>
+        <div class="card"><h3>সবচেয়ে বেশি ফ্ল্যাগ পাওয়া</h3><div id="flags-counts" class="list"></div></div>
+        <div class="card"><h3>সাম্প্রতিক ফ্ল্যাগ</h3><div id="flags-list" class="list"></div></div>
+      </section>
+
+      <section class="page" id="page-chat" hidden>
+        <h2>গ্লোবাল চ্যাট</h2>
+        <div id="chat-list" class="list"></div>
+      </section>
+
+      <section class="page" id="page-clans" hidden>
+        <h2>ক্ল্যান তালিকা</h2>
+        <div id="clan-list" class="list"></div>
+      </section>
+
+      <section class="page" id="page-clan" hidden>
+        <h2>ক্ল্যান বিস্তারিত</h2>
+        <div class="card" id="clan-body"></div>
+        <div class="card"><h3>সদস্য</h3><div id="clan-members" class="list"></div></div>
+        <div class="card"><h3>সাম্প্রতিক ক্ল্যান চ্যাট</h3><div id="clan-messages" class="list"></div></div>
+        <button class="btn danger" id="clan-dissolve-btn">ক্ল্যান ভেঙে দিন</button>
+      </section>
+
+      <!-- ========== SYSTEM HUB ========== -->
+      <section class="page" id="page-system" hidden>
+        <h2>সিস্টেম ও সুরক্ষা</h2>
+        <div class="menu">
+          <button class="menu-row" data-go="settings"><span class="mr-ic">🧰</span><span class="mr-tx">অ্যাপ সেটিংস ও মেইনটেন্যান্স</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="export"><span class="mr-ic">📥</span><span class="mr-tx">ইউজার এক্সপোর্ট</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="recovery"><span class="mr-ic">🔑</span><span class="mr-tx">অ্যাকাউন্ট রিকভারি অনুমোদন</span><span class="mr-badge" id="sys-recovery-badge" hidden></span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="support"><span class="mr-ic">🎫</span><span class="mr-tx">সাপোর্ট টিকিট</span><span class="mr-badge" id="sys-support-badge" hidden></span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="audit"><span class="mr-ic">📜</span><span class="mr-tx">অ্যাডমিন কাজের লগ</span><span class="mr-ch">›</span></button>
+          <button class="menu-row" data-go="changepass"><span class="mr-ic">🔒</span><span class="mr-tx">সিকিউরিটি পাস বদলান</span><span class="mr-ch">›</span></button>
+        </div>
+      </section>
+
+      <section class="page" id="page-settings" hidden>
+        <h2>অ্যাপ সেটিংস</h2>
+        <div class="card">
+          <form id="settings-form">
+            <label class="switch-row">
+              <span>মেইনটেন্যান্স মোড (গেম বন্ধ থাকবে)</span>
+              <input type="checkbox" id="set-maintenance">
+            </label>
+            <label>লবির ঘোষণা লেখা (announcement)
+              <input type="text" id="set-announcement" maxlength="300">
+            </label>
+            <label>About লেখা
+              <textarea id="set-about" maxlength="4000" rows="6"></textarea>
+            </label>
+            <button type="submit" class="btn primary big">সেটিংস সেভ করুন</button>
+          </form>
+          <p class="muted admin-version-line"></p>
+        </div>
+      </section>
+
+      <section class="page" id="page-export" hidden>
+        <h2>ইউজার এক্সপোর্ট</h2>
+        <div class="card">
+          <p class="muted">সব প্লেয়ারের তালিকা ফাইল হিসেবে নামান।</p>
+          <div class="btn-row">
+            <button class="btn" id="btn-export-csv">CSV নামান</button>
+            <button class="btn" id="btn-export-json">JSON নামান</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="page" id="page-recovery" hidden>
+        <h2>অ্যাকাউন্ট রিকভারি</h2>
+        <div id="recovery-list" class="list"></div>
+      </section>
+
+      <section class="page" id="page-recovery-detail" hidden>
+        <h2>রিকভারি অনুরোধ</h2>
+        <div class="card" id="recovery-body"></div>
+        <div class="card" id="recovery-approve-card">
+          <h3>অনুমোদন করুন</h3>
+          <form id="recovery-approve-form">
+            <label>নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)
+              <input type="text" id="rec-newpass" minlength="6" required>
+            </label>
+            <button type="submit" class="btn primary big">অনুমোদন + পাস সেট করুন</button>
+          </form>
+          <p class="muted">অনুমোদনের পর নতুন পাসওয়ার্ডটি প্লেয়ারকে নিজে জানিয়ে দিন।</p>
+        </div>
+        <button class="btn danger" id="recovery-reject-btn">অনুরোধ বাতিল করুন</button>
+      </section>
+
+      <section class="page" id="page-support" hidden>
+        <h2>সাপোর্ট টিকিট</h2>
+        <div id="support-list" class="list"></div>
+      </section>
+
+      <section class="page" id="page-ticket" hidden>
+        <h2>টিকিট বিস্তারিত</h2>
+        <div class="card" id="ticket-body"></div>
+        <div class="card">
+          <h3>উত্তর দিন</h3>
+          <form id="ticket-reply-form">
+            <label>উত্তর
+              <textarea id="ticket-reply" maxlength="1000" rows="3"></textarea>
+            </label>
+            <label>অবস্থা
+              <select id="ticket-status">
+                <option value="answered">উত্তর দেওয়া হয়েছে</option>
+                <option value="closed">বন্ধ</option>
+                <option value="open">খোলা রাখুন</option>
+              </select>
+            </label>
+            <button type="submit" class="btn primary big">উত্তর পাঠান</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="page" id="page-audit" hidden>
+        <h2>অ্যাডমিন কাজের লগ</h2>
+        <div id="audit-list" class="list"></div>
+        <button class="btn" id="audit-refresh">🔄 আবার লোড করুন</button>
+      </section>
+
+      <section class="page" id="page-changepass" hidden>
+        <h2>সিকিউরিটি পাস বদলান</h2>
+        <div class="card">
+          <form id="changepass-form">
+            <label>বর্তমান পাস
+              <input type="password" id="cp-current" autocomplete="current-password" required>
+            </label>
+            <label>নতুন পাস (কমপক্ষে ৮ অক্ষর)
+              <input type="password" id="cp-new" autocomplete="new-password" required minlength="8">
+            </label>
+            <button type="submit" class="btn primary big">পাস বদলান</button>
+          </form>
+          <p class="muted">পাস বদলালে অন্য সব ডিভাইসের অ্যাডমিন লগইন বন্ধ হয়ে যাবে।</p>
+        </div>
+      </section>
+
+      <!-- ========== GENERIC CONFIRM ========== -->
+      <section class="page" id="page-confirm" hidden>
+        <h2 id="confirm-title">নিশ্চিত করুন</h2>
+        <div class="card"><p id="confirm-text"></p></div>
+        <div class="btn-row">
+          <button class="btn danger" id="confirm-yes">হ্যাঁ</button>
+          <button class="btn" id="confirm-no">না, ফিরে যাই</button>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <nav class="bottomnav" id="bottomnav">
+    <button data-nav="dashboard" class="nav-item active">📊<span>ড্যাশবোর্ড</span></button>
+    <button data-nav="players" class="nav-item">👥<span>প্লেয়ার</span></button>
+    <button data-nav="moderation" class="nav-item">🛡️<span>মডারেশন</span></button>
+    <button data-nav="announce" class="nav-item">📣<span>ঘোষণা</span></button>
+    <button data-nav="events" class="nav-item">🎉<span>ইভেন্ট</span></button>
+    <button data-nav="game" class="nav-item">🎮<span>গেম</span></button>
+    <button data-nav="system" class="nav-item">⚙️<span>সিস্টেম</span></button>
+  </nav>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<div id="update-banner" class="update-banner" hidden>
+  <span>🔄 অ্যাডমিন অ্যাপের নতুন সংস্করণ এসেছে — <b id="update-banner-build"></b></span>
+  <button class="btn primary small" id="btn-update-reload">এখনই রিফ্রেশ করুন</button>
+</div>
+
+<script src="/admin/admin.js?v=5"></script>
+</body>
+</html>

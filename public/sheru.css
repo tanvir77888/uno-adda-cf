@@ -1,0 +1,923 @@
+/* ================================================================
+   UNO Adda — শেরু ভাই (Sheru Bhai) pet companion, sheru.css
+   Load AFTER style.css / level-frames.css. Reconciled with
+   reports/04-seat-layout.md (#sheru-layer, NOT in-seat),
+   reports/23-asset-naming-contract.md, seat-layer-reconcile.md,
+   surfaces-snippets.md and the markup sheru.js petHtml() emits
+   (CSS follows JS; audit reports/27-css-audit.md):
+
+     <span class="sheru sheru-pet sheru-seat|sheru-profile|
+                  sheru-leaderboard [sheru-mini] wealth-<0..7>
+                  emo-<emotion> [emo-<group>] [sheru-still]
+                  [wealth-grow] [sheru-pop]"
+           data-sheru-key data-emotion data-wealth="<tierId>"
+           data-wealth-tier="<0..7>" role="img">
+       <span class="sheru-fallback">🦁</span>
+       <span class="sheru-body"><img class="sheru-img"></span>
+       <span class="sheru-treasure sheru-treasure-<tierId>">
+         <svg class="sheru-treasure-svg" width="32|48|160">…</svg>
+         [<span class="sheru-treasure-label">]   profile only
+       </span>
+       <span class="sheru-sparkles"><i></i><i></i><i></i></span>
+     </span>
+   tierId = empty-pouch|first-coins|small-pile|big-pile|chest|
+            crown|throne|legendary  (wealth-0..7 in that order).
+   Treasure is inline SVG (viewBox 120x90), never an <img>/emoji;
+   its width/height attributes are overridden per surface below.
+   paint() toggles .sheru-pop on emotion change; updateWins()
+   swaps data-wealth/wealth-<n> and the treasure node; a wins
+   increase adds .wealth-grow for ~1s (sparkles below).
+   Emotion keys are plus2-play/plus2-recv (report 23); CSS
+   keys pop variants off data-emotion suffixes
+   (-recv/sad/lose/uno/win), so every emotion is covered.
+   emo-* / sheru-treasure-<tierId> carry no rules of their own:
+   (never write that pair without spaces — it closes this
+   comment early and the parser swallows the base rule below,
+   losing position:relative/pointer-events on every pet)
+   data-emotion/data-wealth are the canonical CSS hooks.
+
+   FALLBACK: the 🦁 is hidden by default so it cannot show
+   through the transparent pet art. It reappears only when
+   sheru.js _imgError() has given up and set the img to
+   display:none (or if no img is emitted / .sheru-error is
+   stamped). A future JS onload hook may stamp .sheru-loaded;
+   it is honoured but no longer required. Trade-off: a brief
+   blank while the art loads, and on a WebView without :has()
+   a missing asset stays blank instead of showing the emoji.
+
+   TABLE CONTRACT (coordinator, per report 04 §6.1):
+   - <div id="sheru-layer" aria-hidden="true"> inside #table-scene,
+     sibling of #opponents. Direct children are the petHtml 'seat'
+     nodes themselves, reconciled keyed by seat id
+     (data-sheru-key = seat id; never rebuilt per turn).
+   - Coordinator sets inline left/top % = the seat's own left/top %,
+     mirrors ring-n2..ring-n12 onto #sheru-layer, and adds ONE zone
+     class + state classes to each pet node:
+       zones: sheru-zone-bottom-left|right|centre,
+              sheru-zone-top-left|right|centre,
+              sheru-zone-side-left|right
+       state: sheru-me (own pet; only seat pet allowed idle bob),
+              sheru-dim (disc/finished; .disc/.finished also work)
+   - Remove .sheru-pop on animationend (JS leaves it on; the
+     max-2-animating guard below keys off its presence).
+   - Optional: inline --sheru-shrink:4px on #sheru-layer when
+     scene height < 330px (report 04 §4).
+
+   OTHER SURFACES: profile = petHtml 'profile' (wrap .sheru-hero);
+   leaderboard = petHtml 'leaderboard' inline in .board-name;
+   chip = .sheru-chip wrapper around a 'leaderboard' pet;
+   end strip = .sheru-end-strip wrapper around a 'profile' pet.
+
+   MOTION BUDGET (report 13): transform/opacity only, max 2 pets
+   animating (actor+receiver pop; own-pet bob pauses while any pop
+   runs), no idle bob on other seats / leaderboard / chip, no
+   transitions anywhere. sheru.js injects NO CSS: the treasure
+   .sheru-spark twinkle lives in this file (below) and the
+   degrade/reduced-motion rules shed it with the bob.
+   ================================================================ */
+
+/* ---------- base (all surfaces) ---------- */
+.sheru.sheru-pet, .sheru.sheru-seat, .sheru.sheru-profile,
+.sheru.sheru-leaderboard, .sheru.sheru-mini {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: flex-end;
+  justify-content: center;
+  line-height: 0;
+  vertical-align: middle;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sheru .sheru-fallback {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  line-height: 1;
+  visibility: hidden; /* B3: never show through transparent art */
+}
+.sheru.sheru-loaded .sheru-fallback { visibility: hidden; }
+/* …unless the img is gone: _imgError() hides it (display:none)
+   only after the idle fallback asset also fails. */
+.sheru:not(:has(.sheru-img)) .sheru-fallback,
+.sheru:has(> .sheru-body > .sheru-img[style*="display: none"]) .sheru-fallback,
+.sheru:has(> .sheru-body > .sheru-img[style*="display:none"]) .sheru-fallback,
+.sheru.sheru-error .sheru-fallback { visibility: visible; }
+/* B1: petHtml wraps the img in .sheru-body; the wrapper must fill
+   the sized pet box or the img's 100% resolves against an unsized
+   inline span and the art renders at natural size. */
+.sheru .sheru-body {
+  position: relative; display: block; flex: none;
+  width: 100%; height: 100%;
+}
+.sheru.sheru-seat .sheru-img, .sheru.sheru-profile .sheru-img,
+.sheru.sheru-leaderboard .sheru-img, .sheru.sheru-mini .sheru-img {
+  position: relative; display: block;
+  width: 100%; height: 100%;
+  object-fit: contain;
+  object-position: 50% 100%; /* feet on the box floor */
+  -webkit-user-drag: none;
+  animation: none; /* opt-ins below (bob/pop) re-enable it */
+}
+
+/* ---------- table layer + seat pets (report 04 §4/§6.1) ----------
+   Layer z2: above felt/piles (#table z1), below seats z3, so
+   name/count/avatar always paint over any residual pet edge —
+   but the zone offsets below now place the pet box CLEAR of its
+   own seat box (no 6–10px tuck: that hid the head behind the
+   LV ribbon/name and the body behind the count badge, mock QA
+   2026-12-09). Absolute => takes no flex space, cannot shrink
+   the play area or move fit geometry. Seat geometry (style.css
+   .ring-seat): box max-width 1.7·D, name max 1.6·D, level-frame
+   spill 0.86·D from avatar centre, avatar centre ≈19px above
+   the slot point, labels y≈0..+33 from it. Hence beside-the-
+   labels pet centre |x| = 0.88·D + S/2 + 2 (inner edge 2px past
+   frame spill, ~clear of the widest name), y = +12. Edge check
+   (fit rx=(W/2−2−0.68D)/1.11, corner |dx|≤0.70): worst case
+   4p bottom corner pet outer edge ≈0–5px inside the scene at
+   both 360 (W340, D≈31, S48 after shrink) and 390 (W370,
+   D≈33, S52); the 10px view padding is further margin. */
+#sheru-layer {
+  position: absolute; inset: 0; z-index: 2;
+  pointer-events: none;
+  --sheru-base: 52px;              /* ring-n2..n4 */
+  --sheru-shrink: 0px;
+  --sheru: calc(var(--sheru-base) - var(--sheru-shrink));
+}
+#sheru-layer.ring-n5, #sheru-layer.ring-n6 { --sheru-base: 48px; }
+#sheru-layer.ring-n7, #sheru-layer.ring-n8 { --sheru-base: 44px; }
+#sheru-layer.ring-n9, #sheru-layer.ring-n10,
+#sheru-layer.ring-n11, #sheru-layer.ring-n12 { --sheru-base: 40px; }
+@media (max-width: 380px) { #sheru-layer { --sheru-shrink: 4px; } }
+
+#sheru-layer > .sheru.sheru-seat {
+  position: absolute; left: 0; top: 0; /* coordinator: seat left/top % */
+  width: var(--sheru); height: var(--sheru);
+  contain: layout style; /* not paint: treasure may overflow */
+  /* anchor = seat slot point; zone offsets shift the pet centre
+     beside the label row / into the corner wedge (report 04 §4).
+     --seat-d is fitGameScene's avatar diameter, inherited. */
+  --pet-x: 0px; --pet-y: 12px;
+  transform: translate(-50%, -50%) translate(var(--pet-x), var(--pet-y));
+}
+#sheru-layer > .sheru-seat .sheru-fallback { font-size: calc(var(--sheru) * .7); }
+/* seat art fills the box: square emotion art is unaffected, but
+   the tall idle art (175×512) rendered ~16px wide under contain
+   and its face was unreadable at 48px — cover/top shows the bust */
+#sheru-layer > .sheru-seat .sheru-img {
+  object-fit: cover; object-position: 50% 0%;
+}
+/* NOTE specificity: zone selectors carry .sheru.sheru-zone-*
+   (ID+2 classes, tie with the base seat rule, later wins).
+   Bare .sheru-zone-* (ID+1) loses to the base --pet-x:0 default
+   and every pet sat centred behind its seat — mock QA root cause. */
+/* corners + centre: beside the label row, toward nearest corner,
+   box clear of avatar/frame/name/count (see geometry note above).
+   Centre seats use the same clear offset (top pet left, bottom
+   pet right); at 7–8p the far edge may tuck ≤9px behind the
+   neighbouring corner seat's label edge (z2), never its count. */
+#sheru-layer > .sheru.sheru-zone-bottom-right, #sheru-layer > .sheru.sheru-zone-top-right,
+#sheru-layer > .sheru.sheru-zone-bottom-centre {
+  --pet-x: calc(var(--seat-d, 40px) * .88 + var(--sheru) / 2 + 2px);
+}
+#sheru-layer > .sheru.sheru-zone-bottom-left, #sheru-layer > .sheru.sheru-zone-top-left,
+#sheru-layer > .sheru.sheru-zone-top-centre {
+  --pet-x: calc(var(--seat-d, 40px) * -.88 - var(--sheru) / 2 - 2px);
+}
+/* side seats ≤8p: no outward (screen edge) or inward (piles)
+   room, so the pet sits ABOVE the avatar, bottom edge clear of
+   the level-frame crown (avatar centre −19px, crown −0.86·D),
+   shifted INWARD just enough that its box stays inside the
+   scene: side seat centre is 2+0.68·D from the scene edge, so
+   inward shift = S/2 − 0.68·D + 4 keeps ≥2px scene margin at
+   360 and 390 (was ±6px OUTWARD, which clipped ~6px at 360). */
+#sheru-layer > .sheru.sheru-zone-side-left {
+  --pet-x: calc(var(--sheru) / 2 - var(--seat-d, 40px) * .68 + 4px);
+  --pet-y: calc(-15px - var(--seat-d, 40px) * .86 - var(--sheru) / 2);
+}
+#sheru-layer > .sheru.sheru-zone-side-right {
+  --pet-x: calc(var(--seat-d, 40px) * .68 - var(--sheru) / 2 - 4px);
+  --pet-y: calc(-15px - var(--seat-d, 40px) * .86 - var(--sheru) / 2);
+}
+/* side seats 9-12p: neighbours above/below, piles inward, edge
+   outward — no clear wedge exists (report 04 §4). Shoulder tuck
+   inward/up so the face reads over the felt rim clear of the
+   avatar disc and name; body stays behind labels (z2). */
+#sheru-layer.ring-n9 > .sheru-zone-side-right,
+#sheru-layer.ring-n10 > .sheru-zone-side-right,
+#sheru-layer.ring-n11 > .sheru-zone-side-right,
+#sheru-layer.ring-n12 > .sheru-zone-side-right { --pet-x: -16px; --pet-y: -14px; }
+#sheru-layer.ring-n9 > .sheru-zone-side-left,
+#sheru-layer.ring-n10 > .sheru-zone-side-left,
+#sheru-layer.ring-n11 > .sheru-zone-side-left,
+#sheru-layer.ring-n12 > .sheru-zone-side-left { --pet-x: 16px; --pet-y: -14px; }
+/* separate layer does not inherit seat dimming: sync it (04 §6.1) */
+#sheru-layer > .sheru.sheru-dim,
+#sheru-layer > .sheru.disc, #sheru-layer > .sheru.finished { opacity: .55; }
+/* current player's pet leans in slightly (static; pop overrides) */
+#sheru-layer > .sheru[data-emotion="turn"] .sheru-img { transform: scale(1.05); }
+
+/* ---------- profile (own + other-player hero) ---------- */
+.sheru-hero { display: flex; justify-content: center; }
+.sheru.sheru-profile { width: clamp(132px, 42vw, 168px); height: clamp(132px, 42vw, 168px); }
+.sheru.sheru-profile .sheru-fallback { font-size: 104px; }
+.sheru.sheru-profile .sheru-img {
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .45)); /* static only */
+  animation: sheru-bob 3.2s ease-in-out infinite alternate;
+}
+
+/* ---------- leaderboard mini (rows + podium + my-row) ---------- */
+.sheru.sheru-leaderboard, .sheru.sheru-mini { width: 22px; height: 22px; }
+.sheru.sheru-leaderboard .sheru-fallback,
+.sheru.sheru-mini .sheru-fallback { font-size: 16px; }
+@media (max-width: 360px) {
+  .sheru.sheru-leaderboard, .sheru.sheru-mini { width: 20px; height: 20px; }
+}
+
+/* ---------- profile chip (in .chip-sub line, zero height growth) ---------- */
+.sheru-chip { display: inline-flex; flex: none; vertical-align: middle; }
+.sheru-chip .sheru.sheru-leaderboard { width: 18px; height: 18px; }
+.sheru-chip .sheru.sheru-leaderboard .sheru-fallback { font-size: 13px; }
+.sheru-chip .sheru.sheru-leaderboard .sheru-treasure { display: none; } /* wealth = chip text */
+
+/* ---------- round-end strip (winner celebration) ---------- */
+.sheru-end-strip, #end-sheru.sheru-celebrate {
+  display: flex; justify-content: center; align-items: flex-end;
+}
+.sheru-end-strip .sheru.sheru-profile,
+#end-sheru.sheru-celebrate .sheru.sheru-profile { width: 84px; height: 84px; }
+.sheru-end-strip .sheru.sheru-profile .sheru-fallback,
+#end-sheru.sheru-celebrate .sheru.sheru-profile .sheru-fallback { font-size: 58px; }
+.sheru-end-strip .sheru-treasure-label,
+#end-sheru.sheru-celebrate .sheru-treasure-label { display: none; }
+.sheru-end-strip .sheru[data-emotion="win"] .sheru-img,
+#end-sheru.sheru-celebrate .sheru[data-emotion="win"] .sheru-img {
+  animation: sheru-celebrate .46s ease-in-out infinite alternate;
+}
+
+/* ---------- treasure (ধনভান্ডার) ----------
+   Corner pile over the feet; inline SVG (viewBox 120x90) sized
+   by CSS per surface — sheru.js emits width 32/48/160 attributes
+   that must never reach layout. Box grows with tier via static
+   transform scale (box never resizes). */
+.sheru .sheru-treasure {
+  position: absolute; right: -6%; bottom: -4%;
+  display: inline-flex; align-items: center; gap: 4px;
+  line-height: 1; pointer-events: none;
+  transform-origin: 100% 100%;
+}
+.sheru .sheru-treasure-svg, .sheru .sheru-treasure-img { display: block; flex: none; }
+/* sheru.js emits inline SVG only; an <img class="sheru-treasure-img">
+   (mock/legacy markup) must get the same box or it renders at
+   natural size and swallows the table. The 💰 emoji span is
+   likewise never emitted by sheru.js — hide it if present. */
+.sheru .sheru-treasure-emoji { display: none; }
+/* treasure spark twinkle (was sheru.js-injected #sheru-style,
+   now owned here). sheru.js only stamps .sheru-spark on the
+   full-detail (profile) SVG paths, with inline animation-delay
+   stagger; seat/leaderboard treasure never twinkles. */
+.sheru .sheru-spark {
+  transform-origin: center; transform-box: fill-box;
+  animation: sheru-twinkle 1.9s ease-in-out infinite;
+}
+@keyframes sheru-twinkle {
+  0%, 100% { opacity: .25; transform: scale(.65); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+/* seat (in layer, and the 2nd-winner seat pet on the end strip) */
+.sheru.sheru-seat .sheru-treasure { width: 42%; height: 42%; }
+.sheru.sheru-seat .sheru-treasure-svg,
+.sheru.sheru-seat .sheru-treasure-img { width: 100%; height: 100%; }
+.sheru.sheru-leaderboard .sheru-treasure,
+.sheru.sheru-mini .sheru-treasure { width: 13px; height: 13px; }
+.sheru.sheru-leaderboard .sheru-treasure-svg,
+.sheru.sheru-mini .sheru-treasure-svg,
+.sheru.sheru-leaderboard .sheru-treasure-img,
+.sheru.sheru-mini .sheru-treasure-img { width: 100%; height: 100%; }
+/* profile: svg + label pill along the bottom edge, anchored left
+   so the long label runs rightwards under the hero text instead
+   of overflowing the card's left edge (right-anchored row did).
+   Row is capped to the card: pet sits ~40px from the screen
+   edge inside modal+hero padding, so 100vw−88px keeps the pill
+   inside the card at 360/390; the label wraps inside the cap
+   instead of pushing past it (mock QA 2026-12-09). */
+.sheru.sheru-profile .sheru-treasure {
+  right: auto; left: 0; bottom: 0; transform-origin: 0 100%;
+  width: max-content; /* one line if it fits; wrap only at the cap
+                         (shrink-to-fit alone wrapped the label
+                         into a tall narrow block) */
+  max-width: min(248px, calc(100vw - 88px));
+}
+.sheru.sheru-profile .sheru-treasure-svg,
+.sheru.sheru-profile .sheru-treasure-img { width: 52px; height: 39px; }
+/* end strip re-anchors to the corner (label hidden there) */
+.sheru-end-strip .sheru.sheru-profile .sheru-treasure,
+#end-sheru.sheru-celebrate .sheru.sheru-profile .sheru-treasure {
+  right: -6%; left: auto; bottom: -4%; transform-origin: 100% 100%;
+}
+.sheru-end-strip .sheru.sheru-profile .sheru-treasure-svg,
+#end-sheru.sheru-celebrate .sheru.sheru-profile .sheru-treasure-svg,
+.sheru-end-strip .sheru.sheru-profile .sheru-treasure-img,
+#end-sheru.sheru-celebrate .sheru.sheru-profile .sheru-treasure-img {
+  width: 34px; height: 26px;
+}
+/* B4: scale ladder on the real tier ids (wealth-<n> aliases);
+   small-pile/big-pile keep the default scale 1. */
+.sheru[data-wealth="empty-pouch"] .sheru-treasure,
+.sheru[data-wealth="first-coins"] .sheru-treasure,
+.sheru.wealth-0 .sheru-treasure,
+.sheru.wealth-1 .sheru-treasure { transform: scale(.72); }
+.sheru[data-wealth="chest"] .sheru-treasure,
+.sheru[data-wealth="crown"] .sheru-treasure,
+.sheru.wealth-4 .sheru-treasure,
+.sheru.wealth-5 .sheru-treasure { transform: scale(1.08); }
+.sheru[data-wealth="throne"] .sheru-treasure,
+.sheru[data-wealth="legendary"] .sheru-treasure,
+.sheru.wealth-6 .sheru-treasure,
+.sheru.wealth-7 .sheru-treasure { transform: scale(1.22); }
+/* profile row: no tier scale transform — scale(1.22) blew the
+   capped row back off-card and scale(.72) shrank the label to
+   ~9px at low tiers. Tier size shows in the svg instead.
+   (End-strip profile pet also loses the scale; its 34px svg
+   is unchanged.) Placed after the ladder to win the tie. */
+.sheru.sheru-profile .sheru-treasure { transform: none; }
+.sheru.sheru-profile[data-wealth="empty-pouch"] .sheru-treasure-svg,
+.sheru.sheru-profile[data-wealth="first-coins"] .sheru-treasure-svg,
+.sheru.sheru-profile.wealth-0 .sheru-treasure-svg,
+.sheru.sheru-profile.wealth-1 .sheru-treasure-svg,
+.sheru.sheru-profile[data-wealth="empty-pouch"] .sheru-treasure-img,
+.sheru.sheru-profile[data-wealth="first-coins"] .sheru-treasure-img,
+.sheru.sheru-profile.wealth-0 .sheru-treasure-img,
+.sheru.sheru-profile.wealth-1 .sheru-treasure-img { width: 40px; height: 30px; }
+.sheru.sheru-profile[data-wealth="throne"] .sheru-treasure-svg,
+.sheru.sheru-profile[data-wealth="legendary"] .sheru-treasure-svg,
+.sheru.sheru-profile.wealth-6 .sheru-treasure-svg,
+.sheru.sheru-profile.wealth-7 .sheru-treasure-svg,
+.sheru.sheru-profile[data-wealth="throne"] .sheru-treasure-img,
+.sheru.sheru-profile[data-wealth="legendary"] .sheru-treasure-img,
+.sheru.sheru-profile.wealth-6 .sheru-treasure-img,
+.sheru.sheru-profile.wealth-7 .sheru-treasure-img { width: 62px; height: 47px; }
+.sheru-end-strip .sheru.sheru-profile .sheru-treasure-svg,
+#end-sheru.sheru-celebrate .sheru.sheru-profile .sheru-treasure-svg,
+.sheru-end-strip .sheru.sheru-profile .sheru-treasure-img,
+#end-sheru.sheru-celebrate .sheru.sheru-profile .sheru-treasure-img {
+  width: 34px; height: 26px; /* re-assert over profile tier sizes */
+}
+.sheru .sheru-treasure-label {
+  position: relative;
+  font-size: 13px; font-weight: 700; line-height: 1.3;
+  color: #ffd75e; background: rgba(0, 0, 0, .45);
+  padding: 3px 8px; border-radius: 16px;
+  min-width: 0; /* flex item: may shrink below content width */
+  overflow-wrap: break-word; /* Bengali label wraps in the pill */
+}
+
+/* ---------- wealth-grow sparkles ----------
+   sheru.js stamps .wealth-grow ~1s on a wins increase; the three
+   <i> in .sheru-sparkles are the burst. Transform/opacity only,
+   seat+profile only (leaderboard/chip rows never animate). */
+.sheru .sheru-sparkles {
+  position: absolute; inset: 0; pointer-events: none;
+}
+.sheru .sheru-sparkles > i {
+  position: absolute; width: 14%; aspect-ratio: 1;
+  background: #ffe98a; opacity: 0;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%,
+                     50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+.sheru .sheru-sparkles > i:nth-child(1) { left: 6%; top: 10%; }
+.sheru .sheru-sparkles > i:nth-child(2) { right: 4%; top: 22%; }
+.sheru .sheru-sparkles > i:nth-child(3) { right: 16%; top: 2%; }
+.sheru.sheru-leaderboard .sheru-sparkles,
+.sheru.sheru-mini .sheru-sparkles { display: none; }
+.sheru.wealth-grow .sheru-sparkles > i {
+  animation: sheru-sparkle .9s ease-out 1 both;
+}
+.sheru.wealth-grow .sheru-sparkles > i:nth-child(2) { animation-delay: .12s; }
+.sheru.wealth-grow .sheru-sparkles > i:nth-child(3) { animation-delay: .24s; }
+@keyframes sheru-sparkle {
+  0% { opacity: 0; transform: translateY(4px) scale(.4) rotate(0deg); }
+  35% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-10px) scale(1.15) rotate(45deg); }
+}
+
+/* ---------- motion: pop + own-pet bob only ----------
+   Emotion art itself swaps via sheru.js src change; CSS adds one
+   short transform pop. Leaderboard/chip never animate (many rows). */
+#sheru-layer > .sheru.sheru-me .sheru-img {
+  animation: sheru-bob 3.2s ease-in-out infinite alternate;
+}
+/* cap: while any reaction pop runs, own bob yields (max 2 total) */
+#sheru-layer:has(> .sheru-pop) > .sheru.sheru-me:not(.sheru-pop) .sheru-img {
+  animation: none;
+}
+#sheru-layer > .sheru.sheru-pop .sheru-img,
+.sheru.sheru-profile.sheru-pop .sheru-img {
+  will-change: transform; /* only while popping; class removed on end */
+  animation: sheru-pop .45s ease-out 1;
+}
+#sheru-layer > .sheru.sheru-pop[data-emotion$="-recv"] .sheru-img,
+#sheru-layer > .sheru.sheru-pop[data-emotion="sad"] .sheru-img,
+#sheru-layer > .sheru.sheru-pop[data-emotion="lose"] .sheru-img {
+  animation-name: sheru-droop;
+}
+#sheru-layer > .sheru.sheru-pop[data-emotion="uno"] .sheru-img,
+#sheru-layer > .sheru.sheru-pop[data-emotion="win"] .sheru-img {
+  animation-name: sheru-hop;
+}
+@keyframes sheru-bob {
+  from { transform: translateY(0); }
+  to   { transform: translateY(-2px) scale(1.015); }
+}
+@keyframes sheru-pop {
+  0% { transform: scale(.82); } 55% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+@keyframes sheru-droop {
+  0% { transform: translateY(0) rotate(0deg); }
+  35% { transform: translateY(3px) rotate(-4deg) scale(1.02, .94); }
+  100% { transform: translateY(0) rotate(0deg); }
+}
+@keyframes sheru-hop {
+  0%, 100% { transform: translateY(0) scale(1.03, .96); }
+  45% { transform: translateY(-8px) scale(.97, 1.04); }
+}
+@keyframes sheru-celebrate {
+  from { transform: translateY(0) rotate(-4deg); }
+  to   { transform: translateY(-7px) rotate(4deg); }
+}
+
+/* ---------- degrade shedding + reduced motion ----------
+   Stage 1: idle bob off, reaction pop stays. Stage 2+: static
+   emotion swap only. .sheru-still is sheru.js's own off switch
+   (reduced motion / degrade >= 2 at paint time). */
+html.uno-degraded #sheru-layer > .sheru.sheru-me .sheru-img,
+html.uno-degraded-1 #sheru-layer > .sheru.sheru-me .sheru-img,
+html.uno-degraded .sheru.sheru-profile .sheru-img,
+html.uno-degraded-1 .sheru.sheru-profile .sheru-img,
+html.uno-degraded .sheru .sheru-spark,
+html.uno-degraded-1 .sheru .sheru-spark { animation: none !important; }
+html.uno-degraded-2 .sheru .sheru-img,
+html.uno-degraded-3 .sheru .sheru-img,
+.sheru.sheru-still .sheru-img,
+html.uno-degraded-2 .sheru .sheru-sparkles > i,
+html.uno-degraded-3 .sheru .sheru-sparkles > i,
+.sheru.sheru-still .sheru-sparkles > i,
+html.uno-degraded-2 .sheru .sheru-spark,
+html.uno-degraded-3 .sheru .sheru-spark,
+.sheru.sheru-still .sheru-spark,
+html.uno-degraded-2 #end-sheru.sheru-celebrate.sheru-pop,
+html.uno-degraded-3 #end-sheru.sheru-celebrate.sheru-pop {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheru .sheru-img, .sheru .sheru-sparkles > i,
+  .sheru .sheru-spark { animation: none !important; }
+}
+
+/* ---------- surfaces wrappers (surfaces-snippets.md §7) ----------
+   Layout only. Deduped against the rules above: hero/chip/board/
+   celebrate pet sizing, sheru-pop keyframes and the reduced-motion
+   img switch already exist, so §7's .sheru-img fallback sizes are
+   NOT repeated (js/css class contract is reconciled: pet box sizes
+   .sheru-body, which sizes the img at 100%). No transitions — motion
+   added is the existing transform-only sheru-pop on the strip. */
+/* profile hero card (own + other-player; pet + .sheru-hero-text) */
+.sheru-hero {
+  align-items: center; gap: 12px;
+  padding: 10px 12px; margin: 8px 0; border-radius: 14px;
+  background: rgba(255, 193, 7, .08);
+  border: 1px solid rgba(255, 193, 7, .25);
+}
+.sheru-hero:empty { display: none; }
+.sheru-hero { max-width: 100%; box-sizing: border-box; }
+.sheru-hero-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* private profile: pet public, ধনভান্ডার hidden (incl. its label) */
+.sheru-private .sheru-treasure { display: none !important; }
+/* chip + board minis ride inline, never shrink the name text */
+.sheru-chip { align-items: center; }
+.board-name .sheru, .podium-wins .sheru, .sheru-chip .sheru { flex: none; }
+/* round-end celebrate strip (#end-sheru; 1st winner big, 2nd small) */
+.sheru-celebrate { gap: 16px; padding: 6px 0 2px; }
+.sheru-celebrate.hidden { display: none; }
+.sheru-celebrate-one { display: inline-flex; align-items: center; gap: 8px; }
+.sheru-celebrate-text { font-size: 14px; font-weight: 600; line-height: 1.3; }
+/* 2nd winner is a 'seat' pet, which has no size outside #sheru-layer */
+.sheru-celebrate-one + .sheru-celebrate-one .sheru { width: 56px; height: 56px; }
+.sheru-celebrate-one + .sheru-celebrate-one .sheru-fallback { font-size: 40px; }
+/* strip pop: scoped to the container so seat/profile pets (whose
+   .sheru-pop already animates the img above) never double-pop */
+#end-sheru.sheru-celebrate.sheru-pop { animation: sheru-pop .45s ease-out 1; }
+@media (prefers-reduced-motion: reduce) {
+  #end-sheru.sheru-celebrate.sheru-pop { animation: none; }
+}
+
+/* ================================================================
+   HOUSE (owner 2026-12-09: "ঘরও বানাও, এনিমেশনও দাও" +
+   "মনে হবে যেন জীবিত শেরু ভাই") — reconciles house-03/05/07/08/
+   15 + door-light/living patches, ENVELOPE DECISION: house
+   footprint ≤ pet box (W≤S, floor = pet floor), so every proven
+   seat clearance (names/count/timer ring/piles/hand, 2–12 seats,
+   squeezed scene incl. chat/voice squeeze via --sheru-shrink)
+   is inherited unchanged; play area geometry does not move.
+   HOUSE-114 OFFSET (mock house-77: centred house = roof tips
+   only, door 100% behind Sheru): seat house shifts sideways
+   37.5% (2-8p) / 30% (9-12p) toward the seat/felt-safe side
+   and the body shrinks/shifts the other way, so the full arch
+   + door glow sit BESIDE Sheru inside the pet box (house-27
+   sweet spot); only the far roof slope extends past the box,
+   behind the seat labels (layer z2 < seats z3: names/count/
+   timer ring paint over it, never covered). Direction flips
+   for 9-12p SIDE seats only: outward, away from the piles
+   (inward there would paint over pile cards, z2 > piles z1).
+   Markup (sheru.js petHtml, seat+profile only):
+     .sheru-pet > .sheru-house>svg.sheru-house-svg (behind)
+                > .sheru-fallback > .sheru-body>img.sheru-img
+                > .sheru-treasure.sheru-treasure-doorstep
+                > .sheru-sparkles
+   Root state: sheru-light-warm|celebrate|pulse|dim (paint()),
+   sheru-emerge (~1s), sheru-life-breathe baseline +
+   sheru-life-sway|look|stretch|door transients (JS-staggered,
+   idle/turn only, stripped on emotion), --sheru-life-phase
+   (negative delay, per-seat phase so 12 never sync).
+   Motion: transform/opacity ONLY. Living life at EVERY seat
+   (owner override of the own-seat-only draft); degrade stage 1
+   sheds ambient, stage 2+/still/reduced-motion sheds all.
+   ================================================================ */
+
+/* house-15 merge blocker: explicit, wins over any house-internal
+   rule; house is pure decoration, never eats a tap. */
+.sheru-house, .sheru-house * { pointer-events: none !important; }
+.sheru-house { user-select: none; -webkit-user-select: none; }
+
+/* ---------- house box: behind Sheru, inside the pet footprint ----------
+   Absolute => takes no flex/layout space (unstyled-house bug:
+   it sat beside .sheru-body); missing/failed house = identical
+   layout. SVG is square (120x120) like the pet box, floor =
+   pet floor (art floor ~92% of viewBox, steps on the ground). */
+.sheru .sheru-house {
+  position: absolute; inset: 0; z-index: 0;
+  display: block; line-height: 0;
+}
+.sheru .sheru-house-svg {
+  display: block; width: 100%; height: 100%;
+  overflow: visible; /* halo may bleed a hair; box itself ≤ S */
+}
+/* no house on minis/private (JS already omits; CSS belt+braces) */
+.sheru.sheru-leaderboard .sheru-house, .sheru.sheru-mini .sheru-house,
+.sheru-chip .sheru-house, .sheru-private .sheru-house {
+  display: none !important;
+}
+/* stacking inside the pet: house < fallback < Sheru < treasure */
+.sheru .sheru-fallback { z-index: 1; }
+.sheru .sheru-body { z-index: 2; }
+.sheru .sheru-treasure { z-index: 3; }
+.sheru .sheru-sparkles { z-index: 4; }
+
+/* Sheru stands AT the doorway, beside the house (house-114):
+   --dir = house shift direction. Corner/centre seats: house
+   toward the seat (right-side pet => house left, and mirror),
+   i.e. the extension tucks behind the labels, not off-scene.
+   Side seats <=8p: house inward over the felt above the piles.
+   Side seats 9-12p: house OUTWARD (piles are inward there).
+   Arch (38-62% of house art) lands at 0.5-24.5% of the pet box
+   (2-8p) / 8-32% (9-12p), clear of the body (starts 28% / 34%);
+   crown+medallion+one window+door glow all read beside him.
+   Body 70%x88% (64% at 9-12p), cover/top: height drives the
+   scale, so the face stays full-size, only mane/arms crop.
+   Profile keeps the centred 84%x88% doorway stance (big box,
+   roof/windows already read around him). */
+.sheru.sheru-seat {
+  --dir: -1;              /* default: house left, body right */
+  --house-mag: 37.5%; --body-w: 70%; --body-off: 13%;
+  --door-mag: .505;       /* door centre vs body centre, x --sheru */
+  --sheru-door-dx: calc(var(--dir) * var(--door-mag) * var(--sheru));
+}
+#sheru-layer > .sheru.sheru-zone-bottom-left,
+#sheru-layer > .sheru.sheru-zone-top-left,
+#sheru-layer > .sheru.sheru-zone-top-centre,
+#sheru-layer > .sheru.sheru-zone-side-left { --dir: 1; }
+/* 9-12p crowd: smaller offset + narrower body still clears the
+   arch; side seats flip outward, away from the pile row. */
+#sheru-layer.ring-n9 > .sheru.sheru-seat,
+#sheru-layer.ring-n10 > .sheru.sheru-seat,
+#sheru-layer.ring-n11 > .sheru.sheru-seat,
+#sheru-layer.ring-n12 > .sheru.sheru-seat {
+  --house-mag: 30%; --body-w: 64%; --body-off: 16%; --door-mag: .46;
+}
+#sheru-layer.ring-n9 > .sheru.sheru-zone-side-left,
+#sheru-layer.ring-n10 > .sheru.sheru-zone-side-left,
+#sheru-layer.ring-n11 > .sheru.sheru-zone-side-left,
+#sheru-layer.ring-n12 > .sheru.sheru-zone-side-left { --dir: -1; }
+#sheru-layer.ring-n9 > .sheru.sheru-zone-side-right,
+#sheru-layer.ring-n10 > .sheru.sheru-zone-side-right,
+#sheru-layer.ring-n11 > .sheru.sheru-zone-side-right,
+#sheru-layer.ring-n12 > .sheru.sheru-zone-side-right { --dir: 1; }
+/* static offset: survives degrade/reduced-motion (transform is
+   placement, not animation; kill rules below only stop motion) */
+.sheru.sheru-seat .sheru-house {
+  transform: translateX(calc(var(--dir, -1) * var(--house-mag, 37.5%)));
+}
+.sheru.sheru-seat .sheru-body {
+  position: absolute; bottom: 0;
+  left: calc(50% - var(--body-w, 70%) / 2
+             - var(--dir, -1) * var(--body-off, 13%));
+  width: var(--body-w, 70%); height: 88%;
+  transform-origin: 50% 100%;
+}
+.sheru.sheru-profile .sheru-body {
+  position: absolute; left: 8%; bottom: 0;
+  width: 84%; height: 88%;
+  transform-origin: 50% 100%;
+}
+/* art-failed fallback emoji follows the body, not the door */
+.sheru.sheru-seat .sheru-fallback {
+  transform: translateX(calc(-1 * var(--dir, -1) * var(--body-off, 13%)));
+}
+
+/* ---------- treasure: front-yard doorstep corner (house-03) ----------
+   INSIDE the footprint (was right:-6%/bottom:-4% overhang):
+   seat treasure 38% box at the felt-facing bottom corner, so
+   drawn art top stays below the face keep-clear zone (top 55%
+   of the pet box) at every tier; baseline on the house floor.
+   Mirror (house-114): pile sits at Sheru's OUTER foot, opposite
+   the offset house, so it never covers the door glow: house-left
+   zones keep bottom-right, house-right zones bottom-left;
+   9-12p side seats flip with their house. Always inside box.
+   Side seats ≤8p: bottom:1% keeps the pile inside the box, so
+   nothing dips below the pet floor toward the frame crown. */
+.sheru.sheru-seat .sheru-treasure-doorstep {
+  width: 38%; height: 38%;
+  right: 1%; left: auto; bottom: 1%;
+  transform-origin: 100% 100%;
+}
+#sheru-layer > .sheru.sheru-zone-bottom-left .sheru-treasure-doorstep,
+#sheru-layer > .sheru.sheru-zone-top-left .sheru-treasure-doorstep,
+#sheru-layer > .sheru.sheru-zone-top-centre .sheru-treasure-doorstep,
+#sheru-layer > .sheru.sheru-zone-side-left .sheru-treasure-doorstep {
+  right: auto; left: 1%;
+  transform-origin: 0 100%;
+}
+/* 9-12p side flip follows the house (see --dir above) */
+#sheru-layer.ring-n9 > .sheru.sheru-zone-side-left .sheru-treasure-doorstep,
+#sheru-layer.ring-n10 > .sheru.sheru-zone-side-left .sheru-treasure-doorstep,
+#sheru-layer.ring-n11 > .sheru.sheru-zone-side-left .sheru-treasure-doorstep,
+#sheru-layer.ring-n12 > .sheru.sheru-zone-side-left .sheru-treasure-doorstep {
+  right: 1%; left: auto;
+  transform-origin: 100% 100%;
+}
+#sheru-layer.ring-n9 > .sheru.sheru-zone-side-right .sheru-treasure-doorstep,
+#sheru-layer.ring-n10 > .sheru.sheru-zone-side-right .sheru-treasure-doorstep,
+#sheru-layer.ring-n11 > .sheru.sheru-zone-side-right .sheru-treasure-doorstep,
+#sheru-layer.ring-n12 > .sheru.sheru-zone-side-right .sheru-treasure-doorstep {
+  right: auto; left: 1%;
+  transform-origin: 0 100%;
+}
+/* 9–12p crowd cap (house-03 rule 5): tiers 4–7 scale to 1.0
+   (drawn top ~66%, clear of face/piles in the shoulder tuck);
+   tiers 0–3 keep the ladder. Beats the tier ladder by ID. */
+#sheru-layer.ring-n9 .sheru[data-wealth="chest"] .sheru-treasure,
+#sheru-layer.ring-n10 .sheru[data-wealth="chest"] .sheru-treasure,
+#sheru-layer.ring-n11 .sheru[data-wealth="chest"] .sheru-treasure,
+#sheru-layer.ring-n12 .sheru[data-wealth="chest"] .sheru-treasure,
+#sheru-layer.ring-n9 .sheru[data-wealth="crown"] .sheru-treasure,
+#sheru-layer.ring-n10 .sheru[data-wealth="crown"] .sheru-treasure,
+#sheru-layer.ring-n11 .sheru[data-wealth="crown"] .sheru-treasure,
+#sheru-layer.ring-n12 .sheru[data-wealth="crown"] .sheru-treasure,
+#sheru-layer.ring-n9 .sheru[data-wealth="throne"] .sheru-treasure,
+#sheru-layer.ring-n10 .sheru[data-wealth="throne"] .sheru-treasure,
+#sheru-layer.ring-n11 .sheru[data-wealth="throne"] .sheru-treasure,
+#sheru-layer.ring-n12 .sheru[data-wealth="throne"] .sheru-treasure,
+#sheru-layer.ring-n9 .sheru[data-wealth="legendary"] .sheru-treasure,
+#sheru-layer.ring-n10 .sheru[data-wealth="legendary"] .sheru-treasure,
+#sheru-layer.ring-n11 .sheru[data-wealth="legendary"] .sheru-treasure,
+#sheru-layer.ring-n12 .sheru[data-wealth="legendary"] .sheru-treasure,
+#sheru-layer.ring-n9 .sheru.wealth-4 .sheru-treasure,
+#sheru-layer.ring-n10 .sheru.wealth-4 .sheru-treasure,
+#sheru-layer.ring-n11 .sheru.wealth-4 .sheru-treasure,
+#sheru-layer.ring-n12 .sheru.wealth-4 .sheru-treasure,
+#sheru-layer.ring-n9 .sheru.wealth-5 .sheru-treasure,
+#sheru-layer.ring-n10 .sheru.wealth-5 .sheru-treasure,
+#sheru-layer.ring-n11 .sheru.wealth-5 .sheru-treasure,
+#sheru-layer.ring-n12 .sheru.wealth-5 .sheru-treasure,
+#sheru-layer.ring-n9 .sheru.wealth-6 .sheru-treasure,
+#sheru-layer.ring-n10 .sheru.wealth-6 .sheru-treasure,
+#sheru-layer.ring-n11 .sheru.wealth-6 .sheru-treasure,
+#sheru-layer.ring-n12 .sheru.wealth-6 .sheru-treasure,
+#sheru-layer.ring-n9 .sheru.wealth-7 .sheru-treasure,
+#sheru-layer.ring-n10 .sheru.wealth-7 .sheru-treasure,
+#sheru-layer.ring-n11 .sheru.wealth-7 .sheru-treasure,
+#sheru-layer.ring-n12 .sheru.wealth-7 .sheru-treasure {
+  transform: scale(1);
+}
+
+/* ---------- alive door light (warm flicker + states) ----------
+   Glow/lamps/doorway are SVG shapes: opacity (+ tiny scale on
+   the halo, fill-box origin) only, phase-offset per seat. */
+.sheru .sh-halo, .sheru .sheru-door-glow,
+.sheru.sheru-light-warm .sh-halo, .sheru.sheru-light-warm .sheru-door-glow {
+  transform-origin: center; transform-box: fill-box;
+  animation: sheru-door-flicker 2.6s ease-in-out infinite alternate;
+  animation-delay: var(--sheru-life-phase, 0s);
+}
+.sheru .sheru-house-lamp {
+  animation: sheru-lamp-flicker 3.1s ease-in-out infinite alternate;
+  animation-delay: calc(var(--sheru-life-phase, 0s) * .7);
+}
+.sheru .sh-door-glow, .sheru .sheru-doorway {
+  animation: sheru-doorway-breathe 3.4s ease-in-out infinite alternate;
+  animation-delay: var(--sheru-life-phase, 0s);
+}
+@keyframes sheru-door-flicker {
+  0% { opacity: .55; transform: scale(1); }
+  38% { opacity: .82; }
+  55% { opacity: .68; }
+  100% { opacity: .92; transform: scale(1.045); }
+}
+@keyframes sheru-lamp-flicker {
+  0%, 100% { opacity: .78; } 45% { opacity: 1; } 70% { opacity: .86; }
+}
+@keyframes sheru-doorway-breathe {
+  from { opacity: .86; } to { opacity: 1; }
+}
+/* warm = idle/turn/other (the flicker above). Celebrate (win):
+   doorway flares + pulses with the hop. Pulse (UNO): fast
+   heartbeat glow. Dim (plus4-recv/sad/lose): light sinks low,
+   house quiet — expression in front stays fully lit/visible. */
+.sheru.sheru-light-celebrate .sh-halo,
+.sheru.sheru-light-celebrate .sheru-door-glow {
+  animation: sheru-door-celebrate .52s ease-in-out infinite alternate;
+}
+.sheru.sheru-light-celebrate .sheru-house-lamp,
+.sheru.sheru-light-celebrate .sh-door-glow,
+.sheru.sheru-light-celebrate .sheru-doorway { opacity: 1; }
+@keyframes sheru-door-celebrate {
+  from { opacity: .85; transform: scale(1.02); }
+  to { opacity: 1; transform: scale(1.14); }
+}
+.sheru.sheru-light-pulse .sh-halo,
+.sheru.sheru-light-pulse .sheru-door-glow {
+  animation: sheru-door-pulse .45s ease-in-out infinite alternate;
+}
+@keyframes sheru-door-pulse {
+  from { opacity: .6; transform: scale(.98); }
+  to { opacity: 1; transform: scale(1.1); }
+}
+.sheru.sheru-light-dim .sh-halo, .sheru.sheru-light-dim .sheru-door-glow,
+.sheru.sheru-light-dim .sheru-house-lamp,
+.sheru.sheru-light-dim .sh-door-glow,
+.sheru.sheru-light-dim .sheru-doorway {
+  animation: sheru-door-dim 2.8s ease-in-out infinite alternate;
+}
+.sheru.sheru-light-dim .sheru-house { opacity: .82; }
+@keyframes sheru-door-dim {
+  from { opacity: .3; } to { opacity: .45; }
+}
+
+/* ---------- living idle life, EVERY seat (owner vision) ----------
+   Baseline breathe on .sheru-body (img pop/droop/hop compose
+   on top, untouched); JS transients swap the body animation
+   for one gesture, then breathe resumes. Amplitudes ≤2px /
+   ≤2deg at seat size: face/expression never leaves the door
+   glow, nothing reaches names/cards/timer. Own-seat img bob
+   and profile img bob yield to breathe (no double-bob). */
+.sheru.sheru-life-breathe .sheru-body {
+  animation: sheru-life-breathe 3.6s ease-in-out infinite alternate;
+  animation-delay: var(--sheru-life-phase, 0s);
+}
+@keyframes sheru-life-breathe {
+  from { transform: translateY(0) scale(1, 1); }
+  to { transform: translateY(-1.5%) scale(1.014, 1.026); }
+}
+#sheru-layer > .sheru.sheru-me.sheru-life-breathe:not(.sheru-pop) .sheru-img,
+.sheru.sheru-profile.sheru-life-breathe:not(.sheru-pop) .sheru-img {
+  animation: none; /* body breathe replaces the old img bob */
+}
+/* sway: gentle body/tail sway, weight shifting foot to foot */
+.sheru.sheru-life-sway .sheru-body {
+  animation: sheru-life-sway 1.8s ease-in-out 1;
+}
+@keyframes sheru-life-sway {
+  0%, 100% { transform: rotate(0deg) translateX(0); }
+  25% { transform: rotate(-1.7deg) translateX(-1.6%); }
+  55% { transform: rotate(1.7deg) translateX(1.6%); }
+  80% { transform: rotate(-.8deg) translateX(-.7%); }
+}
+/* look: look-around tilt, glance left then right then settle */
+.sheru.sheru-life-look .sheru-body {
+  animation: sheru-life-look 1.6s ease-in-out 1;
+  transform-origin: 50% 78%;
+}
+@keyframes sheru-life-look {
+  0%, 100% { transform: rotate(0deg) translate(0, 0); }
+  22% { transform: rotate(-3deg) translate(-2.2%, -.6%); }
+  48% { transform: rotate(-3deg) translate(-2.2%, -.6%); }
+  68% { transform: rotate(3deg) translate(2.2%, -.6%); }
+  86% { transform: rotate(1deg) translate(.8%, 0); }
+}
+/* stretch/yawn: rise tall, dip, shake off */
+.sheru.sheru-life-stretch .sheru-body {
+  animation: sheru-life-stretch 2.1s ease-in-out 1;
+}
+@keyframes sheru-life-stretch {
+  0%, 100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+  30% { transform: translateY(-3.2%) scale(.965, 1.065) rotate(-1deg); }
+  52% { transform: translateY(-3.2%) scale(.965, 1.065) rotate(1deg); }
+  72% { transform: translateY(1.2%) scale(1.03, .96) rotate(0deg); }
+  86% { transform: translateY(-.8%) scale(.995, 1.012) rotate(-.6deg); }
+}
+/* door: step INTO the doorway (shrink toward the glow, light
+   flares around him), peek, then step back out to the step */
+.sheru.sheru-life-door .sheru-body {
+  animation: sheru-life-door 2.4s ease-in-out 1;
+}
+.sheru.sheru-life-door .sh-halo, .sheru.sheru-life-door .sheru-door-glow {
+  animation: sheru-door-celebrate .6s ease-in-out infinite alternate;
+}
+@keyframes sheru-life-door {
+  0%, 100% { transform: translateY(0) scale(1); opacity: 1; }
+  30% { transform: translate(var(--sheru-door-dx, 0px), 4.5%) scale(.8); opacity: .94; }
+  52% { transform: translate(var(--sheru-door-dx, 0px), 4.5%) scale(.8) rotate(-2deg); opacity: .94; }
+  78% { transform: translateY(-2%) scale(1.045); opacity: 1; }
+}
+
+/* ---------- emerge from the door (match/round start, ~1s) ----------
+   Sheru steps out of the doorway toward the table; house glow
+   flares once. Overrides breathe/life for its second. */
+.sheru.sheru-emerge .sheru-body {
+  animation: sheru-emerge .95s cubic-bezier(.22, 1.2, .36, 1) 1 both;
+}
+.sheru.sheru-emerge .sh-halo, .sheru.sheru-emerge .sheru-door-glow {
+  animation: sheru-emerge-glow .95s ease-out 1 both;
+}
+@keyframes sheru-emerge {
+  0% { transform: translate(var(--sheru-door-dx, 0px), 9%) scale(.66); opacity: 0; }
+  38% { opacity: 1; }
+  62% { transform: translateY(-2.6%) scale(1.06); opacity: 1; }
+  82% { transform: translateY(.8%) scale(.985); }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes sheru-emerge-glow {
+  0% { opacity: .35; transform: scale(.85); }
+  45% { opacity: 1; transform: scale(1.16); }
+  100% { opacity: .8; transform: scale(1.02); }
+}
+
+/* tail (house-98): static every house; sway = own seat +
+   profile loop, other seats join their sheru-life-sway act;
+   dim-gated; degrade/reduced-motion inherited (.sheru-house *).
+   Pivot = silhouette exit (29,97.5). */
+.sheru .sh-tail { transform-box: view-box; transform-origin: 24.2% 81.3%; }
+.sheru.sheru-profile:not(.sheru-light-dim) .sh-tail,
+#sheru-layer > .sheru.sheru-me:not(.sheru-light-dim) .sh-tail {
+  animation: sheru-tail-sway 4.2s ease-in-out infinite;
+  animation-delay: var(--sheru-life-phase, 0s);
+}
+.sheru.sheru-life-sway:not(.sheru-profile):not(.sheru-light-dim) .sh-tail {
+  animation: sheru-tail-sway 1.8s ease-in-out 1;
+}
+@keyframes sheru-tail-sway {
+  0%, 55%, 100% { transform: rotate(0deg); }
+  15% { transform: rotate(-6deg); }
+  32% { transform: rotate(8deg); }
+  45% { transform: rotate(-4deg); }
+}
+
+/* ---------- degrade / reduced-motion kill coverage (house-15) ----------
+   Stage 1: ambient sheds first (breathe/transients/flicker);
+   emerge + reaction pop stay. Stage 2+/still/reduced-motion:
+   everything house/life static, glow rests at a warm .8. */
+html.uno-degraded .sheru .sheru-house *,
+html.uno-degraded-1 .sheru .sheru-house *,
+html.uno-degraded .sheru.sheru-life-breathe .sheru-body,
+html.uno-degraded-1 .sheru.sheru-life-breathe .sheru-body,
+html.uno-degraded .sheru.sheru-life-sway .sheru-body,
+html.uno-degraded-1 .sheru.sheru-life-sway .sheru-body,
+html.uno-degraded .sheru.sheru-life-look .sheru-body,
+html.uno-degraded-1 .sheru.sheru-life-look .sheru-body,
+html.uno-degraded .sheru.sheru-life-stretch .sheru-body,
+html.uno-degraded-1 .sheru.sheru-life-stretch .sheru-body,
+html.uno-degraded .sheru.sheru-life-door .sheru-body,
+html.uno-degraded-1 .sheru.sheru-life-door .sheru-body {
+  animation: none !important; transition: none !important;
+}
+html.uno-degraded-2 .sheru .sheru-house *,
+html.uno-degraded-3 .sheru .sheru-house *,
+.sheru.sheru-still .sheru-house *,
+html.uno-degraded-2 .sheru .sheru-body,
+html.uno-degraded-3 .sheru .sheru-body,
+.sheru.sheru-still .sheru-body {
+  animation: none !important; transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheru .sheru-house, .sheru .sheru-house *,
+  .sheru.sheru-life-breathe .sheru-body,
+  .sheru.sheru-life-sway .sheru-body,
+  .sheru.sheru-life-look .sheru-body,
+  .sheru.sheru-life-stretch .sheru-body,
+  .sheru.sheru-life-door .sheru-body,
+  .sheru.sheru-emerge .sheru-body {
+    animation: none !important; transition: none !important;
+  }
+  .sheru .sh-halo, .sheru .sheru-door-glow { opacity: .8; }
+}

@@ -1,0 +1,38 @@
+/* v5.26.10 hand fan stagger — owner-approved demo scene 4 (2026-11-28).
+ *
+ * New cards arrive via the draw slide (cfOnMyDraw in app.js: the fly +
+ * .drew-in, 0.34s); vwFanStagger adds .vw-fan-in to each fresh card
+ * AFTER the draw slide finishes, staggered ~0.18s apart, and removes
+ * it on animationend (plus a timer fallback). One-shot, compositor-only:
+ * transform ONLY. The demo's @keyframes fan animates margin-bottom —
+ * a layout property (compositor-rules.md D4/WARN wart) — and is
+ * deliberately NOT copied here; the slide-up is translateY instead.
+ * No infinite: the demo loops only so the owner could watch it repeat.
+ *
+ * The settle starts from the card's fan-spread angle (--vw-fan-rot,
+ * set inline per card by vwFanStagger: left of centre starts rotated
+ * left, right of centre rotated right) and ends at its resting tilt
+ * (--tilt, from the nth-child fan rules in style.css), so a killed or
+ * finished animation always leaves the card readable at opacity 1 in
+ * its normal slot. No opacity keyframe: the card is already visible
+ * from the draw slide, so fading it would be a pop, not an entrance.
+ */
+#my-hand .card.vw-fan-in {
+  animation: vw-fan-settle .38s cubic-bezier(.2, .9, .3, 1.05);
+  will-change: transform;
+}
+@keyframes vw-fan-settle {
+  from { transform: translateY(14px) rotate(var(--vw-fan-rot, 0deg)) scale(.96); }
+  to { transform: translateY(0) rotate(var(--tilt, 0deg)) scale(1); }
+}
+/* F10 degrade kill-switch (mirrors v5.26.9 commit 530cf93 and the
+ * .drew-in / .deal-in rule in style.css): stage 3 stills the fan.
+ * Same shared mechanism (degrade-guard.js sets
+ * html.uno-degraded-N + window.__unoDegradeStage) — no second one.
+ * The card keeps its resting transform, so nothing is left hidden. */
+html.uno-degraded-3 #my-hand .card.vw-fan-in { animation: none !important; }
+/* Reduced motion: no entrance motion at all (same pattern as
+ * style.css:815). */
+@media (prefers-reduced-motion: reduce) {
+  #my-hand .card.vw-fan-in { animation: none !important; }
+}

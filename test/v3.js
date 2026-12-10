@@ -40,6 +40,18 @@ function request(method, path, body) {
   });
 }
 
+let signupSeq = 0;
+// v5.26.3 (heartbeat B5): legacy leaderboard POSTs without playerId
+// record a zero-counter row that boardList() hides, so tests stage
+// board rows through authenticated signups and send playerId.
+async function signup(name) {
+  signupSeq++;
+  const phone = '017' + String(Date.now() % 100000000).padStart(8, '0').slice(0, 7) + String(signupSeq);
+  const r = await request('POST', '/api/auth/signup', { phone, password: 'secret1', name });
+  if (r.status !== 200) throw new Error('signup failed for ' + name + ': ' + r.body);
+  return JSON.parse(r.body);
+}
+
 class Client {
   constructor(name) {
     this.name = name;
@@ -95,9 +107,9 @@ async function autoPlay(client, seconds) {
           } else if (g.legalCardIds.length) {
             const card = g.yourHand.find(c => c.id === g.legalCardIds[0]);
             client.send({ type: 'play_card', cardId: card.id, callUno: true, chosenColor: 'green' });
-          } else if (g.canChallenge && Math.random() < 0.5) {
-            client.send({ type: 'challenge' });
           } else {
+            // v5.26.8: +4 challenge removed — no challenge branch any
+            // more; with no legal card the only move is to draw.
             client.send({ type: 'draw_card' });
           }
         }
@@ -144,9 +156,12 @@ async function main() {
     const stamp = Date.now().toString(36);
     const lowName = 'Low' + stamp;
     const highName = 'High' + stamp;
-    const p1 = await request('POST', '/api/leaderboard', { name: lowName, avatar: 1, wins: 2, coinsWon: 300 });
+    const lowU = await signup(lowName);
+    const highU = await signup(highName);
+    // Per-call bot cap is +1 win, so posted wins 2 lands as 1.
+    const p1 = await request('POST', '/api/leaderboard', { playerId: lowU.profile.playerId, name: lowName, avatar: 1, wins: 2, coinsWon: 300 });
     check('leaderboard POST accepted', p1.status === 200, 'status=' + p1.status);
-    await request('POST', '/api/leaderboard', { name: highName, avatar: 3, wins: 1, coinsWon: 900 });
+    await request('POST', '/api/leaderboard', { playerId: highU.profile.playerId, name: highName, avatar: 3, wins: 1, coinsWon: 900 });
     const g1 = await request('GET', '/api/leaderboard');
     const board = JSON.parse(g1.body);
     const li = board.entries.findIndex(e => e.name === lowName);
@@ -163,9 +178,9 @@ async function main() {
     // ---- (a) quick match: one round, winner, no next round ----
     const q = new Client('Quick');
     await q.open('/ws');
-    q.send({ type: 'create_bot_game', name: 'QuickTester', avatar: 0, botCount: 3, rules: { stacking: true, challenge: true, allWild: false }, quick: true, bet: 50 });
+    q.send({ type: 'create_bot_game', name: 'QuickTester', avatar: 0, botCount: 3, rules: { stacking: true, allWild: false }, quick: true, bet: 50000 });
     const qs = await q.waitFor(s => s.room.status === 'playing' && s.game, 5000, 'quick game start');
-    check('quick room snapshot carries quick + bet', qs.room.quick === true && qs.room.bet === 50,
+    check('quick room snapshot carries quick + bet', qs.room.quick === true && qs.room.bet === 50000,
       `quick=${qs.room.quick} bet=${qs.room.bet}`);
     check('quick room has 4 seats', qs.seats.length === 4, 'seats=' + qs.seats.length);
     const ended = await autoPlay(q, 240);

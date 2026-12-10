@@ -1,0 +1,288 @@
+/* UNO Adda — level frames (v5.20, Package 2).
+ *
+ * EARNED prestige frames: the frame PNG overlays the avatar; the
+ * level is shown by the "LVL n" ribbon on the frame PNG itself —
+ * there is NO separate LV pill (owner FINAL 2026-11-25 17:17).
+ * These are NOT shop frames — the shop's
+ * frame_gold is a separate purchasable design; level frames are
+ * earned by levelling up and auto-equip, so there is no shop UI here.
+ *
+ * Sizing (v5.20, revised v5.22): the wrap is CONTENT-SIZED — it
+ * follows the avatar's own CSS size (28px pods, 32px turn bar, 40px
+ * lobby rows, 34px board rows, 56px VS cards, 92px profile photo),
+ * so a frame never resizes a layout that is already exactly fitted.
+ * The frame image renders at 172% and is radially masked to the ring
+ * OUTSIDE the photo (v5.22: the photo is fully visible by
+ * construction, the frame reads as a clear outer ring). The sm/md/lg
+ * classes only scale the LV badge.
+ * Animation is CSS only (shine sweep + gentle float); no video.
+ */
+
+.lvl-frame-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  vertical-align: middle;
+  /* The frame artwork has ornaments that extend past the avatar
+     circle, so the wrap is a touch larger than the avatar itself
+     and the badge hangs off the bottom edge. */
+  overflow: visible;
+}
+
+/* The wrap is content-sized (see header): it shrink-wraps the
+   avatar at whatever size the existing CSS gives it. The sm/md/lg
+   classes only scale the LV badge (rules below). */
+
+/* The avatar itself keeps its natural size from the existing CSS
+   (28px pods, 40px rows, 92px profile photo …) — the wrap just
+   rings it. */
+.lvl-frame-avatar { display: block; line-height: 0; }
+.lvl-frame-wrap .lvl-frame-avatar .avatar-img { object-fit: cover; }
+
+/* The frame PNG sits OUTSIDE the avatar (v5.22 hotfix, owner report):
+ * APPROVED GEOMETRY (owner FINAL 2026-11-25 17:17, "এইভাবেই বসাও" -
+ * install it exactly as shown; mockup
+ * ~/workspace/uno-adda-build/profile-card-frame-fix.jpg): 380px frame
+ * render, photo clipped to a 221px circle, ring fully outside the
+ * photo with a clear dark gap, crown above, "LVL 5" ribbon below, NO
+ * separate LV pill. Ring measured on lvl05.png (1024): inner r=330
+ * (side) / 324 binding (gems/petals intrude; top dips to 324),
+ * outer r=394. CONSTRAINT (independent re-check 2026-11-25 17:18):
+ * size the photo circle to the inner radius MINUS ~12px at 1024
+ * scale - radius <=312px (diameter ~624px, ~61% of frame width);
+ * sizing the photo to exactly the inner opening (r=329) leaves a
+ * 0px gap and FAILS live. The mockup's 221px photo = 298px radius at
+ * 1024 scale, safely inside the 312px bound.
+ * ENCODED AS: frame at 172% of the photo (380/221 = 1.719), so the
+ * photo is 58.2% of the frame width. Ring inner (lvl5, binding 324)
+ * lands at 1.089R; the radial mask edge sits at 1.10R (gradient ray
+ * = half-diagonal of the 172% frame element = 2.432R, so 1.10R =
+ * 45.2% - the mask fades 44% -> 46%, fully clear inside 1.07R,
+ * fully opaque past 1.12R). Visible gap ~= 0.10R, uniform for every
+ * tier (~11px at the 221px profile card, 5px at 92px, 2px at 40px,
+ * 1.4px at 28px pods; tiers whose ring art starts further out keep
+ * wider gaps: lvl1 0.18R, lvl25 0.24R). At the old 120% scale the
+ * band sat ON the photo (ring inner 0.67R, covering the outer 33%);
+ * at 180% with the first mask (39/41%) the gap was a hairline
+ * 0.044R for 7 of 10 tiers - the owner rightly read that as still
+ * ON the picture. Crown tip (0.91 half-width) and ribbon bottom
+ * (0.84) sit at 1.57R / 1.44R - well outside the photo, never
+ * touching it. The mask also clips the MAX-tier drop-shadow glow
+ * (filter runs before mask), so no light spills onto the photo.
+ * The shine sweep (::after) carries the SAME mask, so the highlight
+ * never crosses the photo - shimmer on the ring only.
+ * The 172% frame spills ~6px past the avatar box on each side (ring
+ * outer); the wrap has overflow: visible and the spill is
+ * transparent PNG space except the ring itself - verified in a
+ * 3-avatar row render. */
+.lvl-frame-img {
+  position: absolute;
+  inset: -36%;
+  width: 172%;
+  height: 172%;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 2;
+  -webkit-mask-image: radial-gradient(circle, transparent 44%, black 46%);
+  mask-image: radial-gradient(circle, transparent 44%, black 46%);
+}
+
+/* LV badge: gold pill pinned to the bottom centre of the frame. */
+.lvl-badge {
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: inline-block;
+  background: linear-gradient(135deg, #f5c542, #b8860b);
+  color: #231a05;
+  font-weight: 800;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.lvl-frame-sm .lvl-badge { font-size: 8px; padding: 2px 5px; bottom: -3px; }
+.lvl-frame-md .lvl-badge { font-size: 10px; padding: 3px 6px; }
+.lvl-frame-lg .lvl-badge { font-size: 13px; padding: 4px 9px; bottom: -5px; }
+
+/* LV pill REMOVED (v5.22, owner FINAL 2026-11-25 17:17): the level is
+   shown by the "LVL n" ribbon on the frame PNG itself — there is NO
+   separate gold LV pill. The ribbon sits outside the photo; the pill
+   (bottom:-4px) covered the photo's bottom rim at every size.
+   wrapAvatar() no longer emits the badge either; this rule is
+   belt-and-braces for any badge that reaches the DOM another way.
+   Scoped to .lvl-frame-wrap on purpose: a standalone badgeHtml()
+   badge used outside a frame (lobby chip, profile) still shows. */
+.lvl-frame-wrap .lvl-badge { display: none; }
+
+/* Subtle shine: a soft diagonal highlight on the frame (F5, lag,
+   v5.26.7: STATIC by default — the old 4.5s infinite
+   background-position sweep repainted every frame wrap on every
+   screen, 8 at 4p, 24 at 12p, 109 in a leaked game. The band rests
+   centred as a faint highlight; it sweeps ONCE when its seat
+   becomes current, below). Clipped to the wrap so it never spills
+   onto neighbouring UI, and radially masked like the frame itself
+   (v5.22: edge 1.10R) so the highlight never crosses the photo -
+   shimmer on the ring only. */
+.lvl-frame-wrap::after {
+  content: "";
+  position: absolute;
+  inset: -36%;
+  z-index: 4;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(circle, transparent 44%, black 46%);
+  mask-image: radial-gradient(circle, transparent 44%, black 46%);
+  background: linear-gradient(
+    115deg,
+    transparent 42%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 58%
+  );
+  background-size: 250% 100%;
+  background-position: 50% 0;
+  animation: none;
+}
+/* One-shot sweep on turn change only (F5 lighten plan §4b): the
+   shimmer survives as a turn signal on the CURRENT seat (ring) and
+   the current turn-bar entry — once per turn change, not an infinite
+   loop on every wrap. A seat rebuild replays it; that is bounded to
+   the one current seat. Everywhere else (lobby, board, profile,
+   non-current seats) the band stays static. */
+.ring-seat.current .lvl-frame-wrap::after,
+.tob-entry.cur .lvl-frame-wrap::after {
+  animation: lvl-frame-shine 1.6s ease-in-out 1;
+}
+@keyframes lvl-frame-shine {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+
+/* Gentle float on the big profile frame only — pods and rows stay
+   perfectly still so the table never looks busy. */
+.lvl-frame-lg .lvl-frame-img { animation: lvl-frame-float 5s ease-in-out infinite; }
+@keyframes lvl-frame-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+/* Max tier gets a slow golden pulse — the only tier that glows
+   while simply displayed. F5 (lag, v5.26.7): the pulse was a
+   filter: drop-shadow() animation (repaint every frame); it is a
+   transform scale pulse now (compositor-only) over a STATIC
+   drop-shadow glow, so the gold glow stays and nothing repaints. */
+.lvl-frame-wrap[data-tier="lvl50_max"] .lvl-frame-img {
+  filter: drop-shadow(0 0 5px rgba(245, 197, 66, 0.55));
+  animation: lvl-frame-max-pulse 3s ease-in-out infinite;
+}
+.lvl-frame-wrap[data-tier="lvl50_max"].lvl-frame-lg .lvl-frame-img {
+  /* lg also floats (2px bob) — one combined keyframe, because two
+     animations both writing transform would fight (last wins). */
+  animation: lvl-frame-max-pulse-lg 3s ease-in-out infinite;
+}
+@keyframes lvl-frame-max-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+@keyframes lvl-frame-max-pulse-lg {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2px) scale(1.03); }
+}
+
+/* F10 auto-degrade (v5.26.9, Wave 2) — stage 1 kills the shine /
+   glow sweeps. The frames themselves stay: only the motion goes,
+   so seats keep their earned frames with zero animation cost.
+   The shine band rests as its static faint highlight; the lvl50
+   pulse stops at its natural scale. The guard (degrade-guard.js)
+   sets html.uno-degraded-N; the compositor agent reads the same
+   hook — do not invent a second mechanism. */
+html.uno-degraded-1 .lvl-frame-wrap::after { animation: none !important; }
+html.uno-degraded-1 .lvl-frame-lg .lvl-frame-img,
+html.uno-degraded-1 .lvl-frame-wrap[data-tier="lvl50_max"] .lvl-frame-img { animation: none !important; }
+
+/* Level-up celebration (v5.20): the tier APNG shown in the results
+   screen end-xp box when a level-up lands. */
+.end-frame-apng { width: 120px; height: 120px; object-fit: contain; display: block; margin: 4px auto 2px; }
+
+/* Profile + player cards (v5.22 hotfix, owner report): the photo used
+   to pull up over the cover — that overlap is removed, so the
+   photo sits fully below the cover. When paintLevelFrame wraps it,
+   the WRAP carries the centring instead of the photo inside it. */
+.profile-box > .lvl-frame-wrap, .player-box > .lvl-frame-wrap {
+  display: flex;
+  width: fit-content;
+  margin: 0 auto 10px;
+}
+.profile-box > .lvl-frame-wrap .profile-photo,
+.player-box > .lvl-frame-wrap .profile-photo { margin: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lvl-frame-wrap::after,
+  .lvl-frame-lg .lvl-frame-img,
+  .lvl-frame-wrap[data-tier="lvl50_max"] .lvl-frame-img {
+    animation: none;
+  }
+}
+
+/* ============ TIGHT ROWS — ring-only variant (v5.23 frames release)
+ * Phone-size check 2026-11-25 (frames-phonesize-turnbar.jpg) found
+ * the full frame colliding in tight rows, with the new frames-v2
+ * (frame at 172%, radial mask, NO LV pill):
+ *  - turn bar 4p/6p: rings PASS (0px overlap) BUT the ribbon covered
+ *    the name (6p: 60-231 opaque px, current player 231px; 4p: 359px,
+ *    ~71% of the name band) and the crown poked into the এখন/এরপর
+ *    tags (30-186px in the tag band) — frame vertical extent ~3.2R
+ *    exceeds the tag+face+name column;
+ *  - turn bar 12p: every adjacent pair intersected (ring outer
+ *    29.1px > 26.8px pitch) — rings merged into a chain;
+ *  - friends rows: every adjacent pair overlapped vertically
+ *    (52-122px^2 per pair: lower crown into upper ribbon).
+ * FIX — annular mask: the frame image and the shine sweep keep the
+ * existing inner mask (transparent 44%, black 46% — the photo stays
+ * fully visible, approved geometry untouched) and gain an OUTER
+ * cutoff (black 54%, transparent 55.5%): only the ring band shows
+ * (effective outer ~1.35R). Crown tip (1.48-1.72R) and ribbon bottom
+ * (1.37-1.62R) sit past the cutoff and never render in these rows.
+ * The ring is a concentric annulus, so the cutoff thins it uniformly
+ * instead of flattening it: visible band 1.07-1.35R for most tiers
+ * (~3px at 32px); LVL 25's ring starts further out (inner 1.24R)
+ * so it reads thinner (~2px at 32px, ~1.5px at 27px) and LVL 01's
+ * stays thin by design (~1.5px) — both still a clear gold line.
+ * Measured AFTER (sim_frame_collision_fix.py, 1x): turn bar 4p/6p
+ * tag+name collisions 307/471 and 241/459 -> 0/0; friends-row
+ * overlap 409px^2 -> 0. Proof render:
+ * ~/workspace/uno-adda-build/frames-phonesize-turnbar-fixed.jpg.
+ * The level is no longer readable in these rows (ribbon hidden, LV
+ * pill already removed elsewhere) — the level still shows in the
+ * profile, leaderboard, results screen and table pods.
+ * Crowd rows (10+ players): the ring itself (29.1px outer) is wider
+ * than the 26.8px pitch, so no mask can separate adjacent rings —
+ * the frame is dropped there entirely (plain avatar; name + tag
+ * carry the row). The crowd tag/name are also tightened in style.css
+ * so the 12p bar reads at all. */
+#turn-order-bar .lvl-frame-wrap .lvl-frame-img,
+.friend-row .lvl-frame-wrap .lvl-frame-img,
+.pf-row .lvl-frame-wrap .lvl-frame-img,
+.seat-row .lvl-frame-wrap .lvl-frame-img,
+.board-row .lvl-frame-wrap .lvl-frame-img,
+#turn-order-bar .lvl-frame-wrap::after,
+.friend-row .lvl-frame-wrap::after,
+.pf-row .lvl-frame-wrap::after,
+.seat-row .lvl-frame-wrap::after,
+.board-row .lvl-frame-wrap::after {
+  -webkit-mask-image: radial-gradient(circle, transparent 44%, black 46%, black 54%, transparent 55.5%);
+  mask-image: radial-gradient(circle, transparent 44%, black 46%, black 54%, transparent 55.5%);
+}
+/* Crowd rows: drop the frame (see header). The badge rule is
+   belt-and-braces — the LV pill is removed globally by the
+   pill-hidden patch; if it ever returns, it must not return here. */
+#turn-order-bar.crowd .lvl-frame-wrap .lvl-frame-img,
+#turn-order-bar.crowd .lvl-frame-wrap::after,
+#turn-order-bar.crowd .lvl-frame-wrap .lvl-badge { display: none; }

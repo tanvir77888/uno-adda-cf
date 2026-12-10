@@ -4,10 +4,12 @@
  * judged by the MOST RECENT draw card played.
  *   pending +2-led -> a +2 or a +4 may stack.
  *   pending +4-led -> ONLY a +4 may stack; a +2 is refused.
- * Totals accumulate; taking the pending draws it all; a challenge
- * against a stacked +4 resolves against the +4 player with the
- * accumulated total (success: accused draws the total; failure:
- * challenger draws total + 2).
+ * Totals accumulate; taking the pending draws it all. v5.26.8: the +4
+ * Wild Draw Four CHALLENGE rule is REMOVED entirely (owner order
+ * 2026-11-27 — it caused disputes). A stacked +4 can now only be
+ * stacked on with another +4 or taken; challenging it is rejected
+ * (or the engine no longer offers it at all), and the game state
+ * must be left untouched by a challenge attempt.
  * Engine-level, deterministic synthetic states: node test/cross-stack.js
  */
 import * as G from '../src/game.js';
@@ -23,7 +25,7 @@ const C = (id, color, kind, value) => ({ id, color, kind, value: value || 0 });
 function mkState({ hands, top, currentColor, pendingDraw = 0, pendingKind = null, turnIdx = 0, lastWild4 = null }) {
   return {
     seats: ['p0', 'p1'],
-    rules: { stacking: true, challenge: true, allWild: false },
+    rules: { stacking: true, challenge: false, allWild: false },
     deck: G.buildDeck().slice(0, 60),
     discard: [top],
     hands,
@@ -35,10 +37,26 @@ function mkState({ hands, top, currentColor, pendingDraw = 0, pendingKind = null
     lastWild4,
     drewCardId: null,
     unoSuspect: null,
+    // finishOrder tracks finished seats (two-winners rounds); legalPlays
+    // reads it unconditionally since v5.17 — synthetic states must carry it.
+    finishOrder: [],
+    // Every scenario here is mid-round (a pending draw stack already
+    // exists, so at least one play happened); the FIRST-PLAY boundary
+    // rule (v5.24) must not fire — it suppresses the pending stack.
+    firstPlayDone: true,
     phase: 'playing',
     winnerSeatId: null,
     events: [],
   };
+}
+
+function challengeIsGone(s, seatId) {
+  // v5.26.8: the +4 challenge rule is removed. Either the engine no
+  // longer exports applyChallenge, or it rejects the call — both are
+  // "no challenge". The game state must be untouched either way.
+  if (typeof G.applyChallenge !== 'function') return true;
+  const r = G.applyChallenge(s, seatId);
+  return !r.ok;
 }
 
 function main() {
@@ -119,29 +137,38 @@ function main() {
     check('stack: +2-led pending still accepts a +4', G.legalPlays(s, 'p1').some(c => c.id === 'w9'));
   }
 
-  // ---- challenge after a stacked +4: bluff -> accused draws the total (6)
+  // ---- v5.26.8: NO challenge after a stacked +4 (bluff or not) — the
+  // rule is removed. The stacked +4 stands; the only resolutions are
+  // stacking another +4 or taking the pending total.
   {
     const s = mkState({
       hands: {
         p0: [C('a1', 'blue', 'number', 3), C('a2', 'green', 'number', 4), C('a3', 'yellow', 'number', 1)],
-        // p1 holds a red card (the color in effect) -> playing +4 is a bluff
+        // p1 holds a red card (the color in effect) -> playing +4 would
+        // formerly have been a bluff; bluff-ness is now irrelevant.
         p1: [C('w1', 'wild', 'wild4'), C('r1', 'red', 'number', 9), C('b2', 'green', 'number', 7)],
       },
       top: C('t1', 'red', 'draw2'), currentColor: 'red',
       pendingDraw: 2, pendingKind: 'draw2', turnIdx: 1,
     });
     const r = G.applyPlay(s, 'p1', 'w1', { chosenColor: 'blue', callUno: false });
-    check('challenge: stacked +4 played', r.ok && s.pendingDraw === 6 && s.pendingKind === 'wild4');
-    check('challenge: bluff detected (held the color)', s.lastWild4 && s.lastWild4.bluff === true);
+    check('no-challenge: stacked +4 played', r.ok && s.pendingDraw === 6 && s.pendingKind === 'wild4');
+    const p0Before = s.hands.p0.length;
     const p1Before = s.hands.p1.length;
-    const rc = G.applyChallenge(s, 'p0');
-    check('challenge: succeeds against the bluffing stacker', rc.ok && rc.events.some(e => e.type === 'challenge_won'));
-    check('challenge: accused draws the accumulated total (6)', s.hands.p1.length === p1Before + 6,
-      'drew=' + (s.hands.p1.length - p1Before));
-    check('challenge: pending cleared', s.pendingDraw === 0 && s.pendingKind === null);
+    check('no-challenge: challenge attempt is rejected (or absent)', challengeIsGone(s, 'p0'));
+    check('no-challenge: rejected challenge leaves hands untouched',
+      s.hands.p0.length === p0Before && s.hands.p1.length === p1Before);
+    check('no-challenge: rejected challenge leaves pending untouched',
+      s.pendingDraw === 6 && s.pendingKind === 'wild4');
+    check('no-challenge: no challenge events emitted',
+      !s.events.some(e => e.type === 'challenge_won' || e.type === 'challenge_lost'));
+    // The remaining resolution is taking the pending total.
+    const rd = G.applyDraw(s, 'p0');
+    check('no-challenge: taking a stacked +4 pending draws all 6',
+      rd.ok && s.hands.p0.length === p0Before + 6 && s.pendingDraw === 0);
   }
 
-  // ---- challenge after a stacked +4: honest -> challenger draws total + 2 (8)
+  // ---- v5.26.8: NO challenge after a stacked +4 played honestly either
   {
     const s = mkState({
       hands: {
@@ -151,13 +178,17 @@ function main() {
       top: C('t1', 'red', 'draw2'), currentColor: 'red',
       pendingDraw: 2, pendingKind: 'draw2', turnIdx: 1,
     });
-    G.applyPlay(s, 'p1', 'w1', { chosenColor: 'blue', callUno: false });
-    check('challenge: honest +4 is not a bluff', s.lastWild4 && s.lastWild4.bluff === false);
+    const r = G.applyPlay(s, 'p1', 'w1', { chosenColor: 'blue', callUno: false });
+    check('no-challenge: honest stacked +4 played', r.ok && s.pendingDraw === 6 && s.pendingKind === 'wild4');
     const p0Before = s.hands.p0.length;
-    const rc = G.applyChallenge(s, 'p0');
-    check('challenge: fails against an honest stacker', rc.ok && rc.events.some(e => e.type === 'challenge_lost'));
-    check('challenge: challenger draws total + 2 (8)', s.hands.p0.length === p0Before + 8,
-      'drew=' + (s.hands.p0.length - p0Before));
+    const p1Before = s.hands.p1.length;
+    check('no-challenge: challenge attempt is rejected (or absent)', challengeIsGone(s, 'p0'));
+    check('no-challenge: rejected challenge leaves hands untouched',
+      s.hands.p0.length === p0Before && s.hands.p1.length === p1Before);
+    check('no-challenge: rejected challenge leaves pending untouched',
+      s.pendingDraw === 6 && s.pendingKind === 'wild4');
+    check('no-challenge: no challenge events emitted',
+      !s.events.some(e => e.type === 'challenge_won' || e.type === 'challenge_lost'));
   }
 
   console.log(failures === 0 ? '\nALL CHECKS PASSED' : `\n${failures} CHECK(S) FAILED`);
